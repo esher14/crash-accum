@@ -27,6 +27,7 @@
   --alert: #ff8a7a; --alert-soft: #3a1714; --warn: #e3b341; --warn-soft: #332a10; color-scheme: dark;
 } }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 html { -webkit-text-size-adjust: 100%; }
 body { background: var(--bg); color: var(--ink); font-family: var(--font); font-size: 14px; line-height: 1.55; margin: 0; }
 .wrap { max-width: 980px; margin: 0 auto; padding-block: 18px 48px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: flex; flex-direction: column; gap: 18px; }
@@ -59,7 +60,13 @@ a { color: var(--accent); }
 .kv span:nth-child(even) { text-align: right; }
 .big { font-size: 15px; font-weight: 600; }
 
-.headline { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
+.tools { display: flex; flex-direction: column; gap: 10px; }
+.toolbtns { display: flex; gap: 8px; }
+.tbtn { font: inherit; font-size: 13.5px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 999px; padding: 5px 14px; cursor: pointer; }
+.tbtn[aria-expanded="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.tbtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.headline { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
+@media (max-width: 640px) { .headline { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .stat { background: var(--panel); padding: 12px 16px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .stat .k { font-size: 12px; color: var(--muted); }
 .stat .v { font-size: 21px; font-weight: 600; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
@@ -109,6 +116,36 @@ footer { font-size: 12px; color: var(--faint); }
     <div class="meta" id="meta"><span class="chip">불러오는 중…</span></div>
   </header>
 
+  <div class="tools">
+    <div class="toolbtns">
+      <button type="button" class="tbtn" id="t-set" aria-expanded="false" aria-controls="p-set">⚙ 설정</button>
+      <button type="button" class="tbtn" id="t-bak" aria-expanded="false" aria-controls="p-bak">⇅ 백업</button>
+    </div>
+    <section class="card" id="p-set" aria-label="설정" hidden>
+      <div class="cardhead"><h2>설정</h2><span class="muted small">저장하면 매도 신호와 요약이 바로 다시 계산됩니다.</span></div>
+      <form id="f-set">
+        <div class="row">
+          <div class="fld"><label for="c-start">에피소드 시작일</label><input id="c-start" type="date" required></div>
+          <div class="fld"><label for="c-daily">하루 예산 ($)</label><input id="c-daily" type="number" min="1" step="1" inputmode="numeric" required></div>
+          <div class="fld"><label for="c-ratio">TQQQ:SOXL</label><select id="c-ratio"><option>10:0</option><option>7:3</option><option>6:4</option><option>5:5</option><option>0:10</option></select></div>
+          <div class="fld"><label for="c-n">무매 분할</label><select id="c-n"><option value="20">20분할</option><option value="40">40분할</option></select></div>
+          <div class="fld"><label for="c-prin">원금 ($)</label><input id="c-prin" type="number" min="0" step="1" inputmode="numeric" required></div>
+          <div class="fld"><label for="c-loan">대출금 ($)</label><input id="c-loan" type="number" min="0" step="1" inputmode="numeric" required></div>
+        </div>
+        <div class="row"><button class="btn" type="submit">설정 저장</button><span class="msg" id="c-msg" role="status"></span></div>
+      </form>
+    </section>
+    <section class="card" id="p-bak" aria-label="백업" hidden>
+      <div class="cardhead"><h2>백업</h2><span class="muted small">기록은 이 기기의 이 브라우저에만 있습니다. 다른 기기로 옮기거나 지켜 두려면 백업 파일을 쓰세요.</span></div>
+      <div class="row">
+        <button class="btn ghost" id="bk-save" type="button">백업 파일 저장</button>
+        <label class="btn ghost" for="bk-file" style="cursor:pointer">백업 파일 불러오기</label>
+        <input id="bk-file" type="file" accept="application/json,.json" hidden>
+        <span class="msg" id="bk-msg" role="status"></span>
+      </div>
+    </section>
+  </div>
+
   <p class="note" id="status" hidden></p>
 
   <section class="card" aria-labelledby="h-sig">
@@ -148,30 +185,6 @@ footer { font-size: 12px; color: var(--faint); }
     <div id="sells"></div>
   </section>
 
-  <section class="card" aria-labelledby="h-set">
-    <div class="cardhead"><h2 id="h-set">설정</h2><span class="muted small">바꾸면 매도 신호와 요약이 바로 다시 계산됩니다.</span></div>
-    <form id="f-set">
-      <div class="row">
-        <div class="fld"><label for="c-start">에피소드 시작일</label><input id="c-start" type="date" required></div>
-        <div class="fld"><label for="c-daily">하루 예산 ($)</label><input id="c-daily" type="number" min="1" step="1" inputmode="numeric" required></div>
-        <div class="fld"><label for="c-ratio">TQQQ:SOXL</label><select id="c-ratio"><option>10:0</option><option>7:3</option><option>6:4</option><option>5:5</option><option>0:10</option></select></div>
-        <div class="fld"><label for="c-n">무매 분할</label><select id="c-n"><option value="20">20분할</option><option value="40">40분할</option></select></div>
-        <div class="fld"><label for="c-prin">원금 ($)</label><input id="c-prin" type="number" min="0" step="1" inputmode="numeric" required></div>
-        <div class="fld"><label for="c-loan">대출금 ($)</label><input id="c-loan" type="number" min="0" step="1" inputmode="numeric" required></div>
-      </div>
-      <div class="row"><button class="btn" type="submit">설정 저장</button><span class="msg" id="c-msg" role="status"></span></div>
-    </form>
-  </section>
-
-  <section class="card" aria-labelledby="h-bak">
-    <div class="cardhead"><h2 id="h-bak">백업</h2><span class="muted small">기록은 이 기기의 이 브라우저에만 있습니다. 다른 기기로 옮기거나 지켜 두려면 백업 파일을 쓰세요.</span></div>
-    <div class="row">
-      <button class="btn ghost" id="bk-save" type="button">백업 파일 저장</button>
-      <label class="btn ghost" for="bk-file" style="cursor:pointer">백업 파일 불러오기</label>
-      <input id="bk-file" type="file" accept="application/json,.json" hidden>
-      <span class="msg" id="bk-msg" role="status"></span>
-    </div>
-  </section>
 
   <section class="card" aria-labelledby="h-fg">
     <div class="cardhead"><h2 id="h-fg">최근 공포탐욕지수</h2><span class="muted small">CNN은 지난 값을 나중에 고칩니다. 마감 직후 본 값과 다를 수 있습니다.</span></div>
@@ -301,7 +314,10 @@ footer { font-size: 12px; color: var(--faint); }
       ...TK.filter((t) => st.per[t].wt > 0).map((t) => { const p = st.per[t];
         return [`${t} 보유`, `${p.left.toLocaleString('en-US')}주`, `평단 ${money(p.avg, 2)} · 종가 ${p.lb ? money(p.lb.close, 2) : '—'}${p.sold ? ' · 매도함' : ''}`, '']; }),
     ];
-    $('sum').innerHTML = tiles.map(([k, v, s, c]) => `<div class="stat"><span class="k ${c}">${esc(k)}</span><span class="v ${c}">${v}</span>${s ? `<span class="s ${c}">${esc(s)}</span>` : ''}</div>`).join('');
+    // 2열·3열 어느 쪽이든 마지막 줄이 비지 않도록 6의 배수로 빈 칸을 채운다
+    const pad = (6 - tiles.length % 6) % 6;
+    $('sum').innerHTML = tiles.map(([k, v, s, c]) => `<div class="stat"><span class="k ${c}">${esc(k)}</span><span class="v ${c}">${v}</span>${s ? `<span class="s ${c}">${esc(s)}</span>` : ''}</div>`).join('')
+      + '<div class="stat" aria-hidden="true"></div>'.repeat(pad);
   }
 
   function nextDate(st) {
@@ -443,6 +459,15 @@ footer { font-size: 12px; color: var(--faint); }
     DB.settings = body; save(); formDirty = false;
     msg.className = 'msg'; msg.textContent = '저장했습니다. 다시 계산했습니다.'; renderAll();
   });
+
+  // ---- 설정·백업 펼치기 (하나만 열림, 연 상태는 이 브라우저에 기억)
+  const PANELS = { 't-set': 'p-set', 't-bak': 'p-bak' };
+  function openPanel(id) {
+    for (const [b, p] of Object.entries(PANELS)) { const on = b === id; $(b).setAttribute('aria-expanded', String(on)); $(p).hidden = !on; }
+    try { localStorage.setItem('crash-accum-tracker-ui', id || ''); } catch (e) { /* 무시 */ }
+  }
+  for (const b of Object.keys(PANELS)) $(b).addEventListener('click', () => openPanel($(b).getAttribute('aria-expanded') === 'true' ? null : b));
+  try { const u = localStorage.getItem('crash-accum-tracker-ui'); if (u && PANELS[u]) openPanel(u); } catch (e) { /* 무시 */ }
 
   // ---- 백업
   $('bk-save').addEventListener('click', () => {
