@@ -13,6 +13,7 @@
   --line: #e4e7ec; --chip: #eef1f5;
   --accent: #0f766e; --accent-soft: #e2f3f1;
   --s-tqqq: #257de0; --s-soxl: #f47230; --s-over: #6a4ce2;
+  --s-strat: #00b894; --s-dep: #6b7280; --s-fg: #6a4ce2; --grid: #eceef2; --axis: #c3c8d0;
   --up: #d23b3b; --down: #2563eb;
   --alert: #b42318; --alert-soft: #fdecea; --warn: #9a6700; --warn-soft: #fff6dc;
   --font: "IBM Plex Sans KR", system-ui, -apple-system, "Segoe UI", "Malgun Gothic", sans-serif;
@@ -23,6 +24,7 @@
   --line: #2a2f35; --chip: #23282e;
   --accent: #3cb5a8; --accent-soft: #15302d;
   --s-tqqq: #338ced; --s-soxl: #e76624; --s-over: #9887ef;
+  --s-strat: #00a888; --s-dep: #9ca3af; --s-fg: #9887ef; --grid: #23272c; --axis: #474d55;
   --up: #ff6a6a; --down: #6ea8ff;
   --alert: #ff8a7a; --alert-soft: #3a1714; --warn: #e3b341; --warn-soft: #332a10; color-scheme: dark;
 } }
@@ -100,9 +102,26 @@ th.l, td.l { text-align: left; }
 .link { font: inherit; font-size: 12.5px; background: none; border: 0; color: var(--muted); cursor: pointer; padding: 2px 4px; text-decoration: underline; }
 .link.really { color: var(--alert); font-weight: 600; }
 .empty { color: var(--muted); font-size: 13px; padding: 10px 2px; }
-.fg { display: flex; flex-wrap: wrap; gap: 6px; }
-.fg span { font-size: 12.5px; background: var(--chip); border-radius: 6px; padding: 2px 8px; font-variant-numeric: tabular-nums; }
-.fg span.low { background: var(--alert-soft); color: var(--alert); font-weight: 600; }
+h3 { font-size: 14px; margin: 0; color: var(--muted); font-weight: 600; }
+.two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+@media (max-width: 860px) { .two { grid-template-columns: minmax(0, 1fr); } }
+.card.cc { padding: 12px 14px; gap: 8px; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.sw { width: 14px; height: 3px; border-radius: 2px; display: inline-block; }
+.sw.dash { background: none !important; border-top: 2px dashed var(--s-dep); height: 0; }
+.chart { position: relative; width: 100%; min-height: 60px; }
+.chart svg { display: block; width: 100%; overflow: visible; }
+.chart text { fill: var(--muted); font-family: var(--font); font-size: 11px; font-variant-numeric: tabular-nums; }
+.tip { position: absolute; pointer-events: none; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 6px 18px rgba(0,0,0,.14); border-radius: 8px; padding: 7px 10px; font-size: 12px; z-index: 3; min-width: 150px; white-space: nowrap; }
+.tip .d { color: var(--muted); margin-bottom: 3px; }
+.tip .r { display: flex; justify-content: space-between; gap: 14px; align-items: center; }
+.tip .r b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.tip .r i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
+.seg { display: inline-flex; background: var(--chip); border-radius: 8px; padding: 2px; gap: 2px; }
+.seg button { font: inherit; font-size: 13px; border: 0; background: transparent; color: var(--muted); padding: 3px 10px; border-radius: 6px; cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--panel); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+.seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 footer { font-size: 12px; color: var(--faint); }
 </style>
 </head>
@@ -148,12 +167,25 @@ footer { font-size: 12px; color: var(--faint); }
 
   <p class="note" id="status" hidden></p>
 
+  <section aria-label="내 적립 현황" class="headline" id="sum"></section>
+
+  <div class="two">
+    <section class="card cc" aria-labelledby="h-price">
+      <h3 id="h-price">가격 (각 종목 전고점 종가 = 100)</h3>
+      <div class="legend"><span><i class="sw" style="background:var(--s-tqqq)"></i>TQQQ</span><span><i class="sw" style="background:var(--s-soxl)"></i>SOXL</span><span>○ 전고점 · ● 시뮬 사이클 종료 · 세로 점선 = 에피소드 시작일</span></div>
+      <div class="chart" id="ch-price"><p class="empty">가격을 불러오는 중입니다…</p></div>
+    </section>
+    <section class="card cc" aria-labelledby="h-val">
+      <h3 id="h-val">적립 평가금과 투입금</h3>
+      <div class="legend"><span><i class="sw" style="background:var(--s-strat)"></i>평가금(판 뒤엔 현금)</span><span><i class="sw dash"></i>누적 투입금</span></div>
+      <div class="chart" id="ch-val"><p class="empty">매수를 기록하면 그려집니다.</p></div>
+    </section>
+  </div>
+
   <section class="card" aria-labelledby="h-sig">
-    <div class="cardhead"><h2 id="h-sig">무매 시뮬레이션 매도 신호</h2><span class="muted small" id="mkt-upd"></span></div>
+    <div class="cardhead"><h2 id="h-sig">무매 현황 · 매도 신호</h2><span class="muted small" id="mkt-upd"></span></div>
     <div class="sig" id="sig"><p class="empty">가격을 불러오는 중입니다…</p></div>
   </section>
-
-  <section aria-label="요약" class="headline" id="sum"></section>
 
   <section class="card" aria-labelledby="h-buy">
     <div class="cardhead"><h2 id="h-buy">매수 기록</h2><span class="muted small" id="buy-hint"></span></div>
@@ -187,8 +219,10 @@ footer { font-size: 12px; color: var(--faint); }
 
 
   <section class="card" aria-labelledby="h-fg">
-    <div class="cardhead"><h2 id="h-fg">최근 공포탐욕지수</h2><span class="muted small">CNN은 지난 값을 나중에 고칩니다. 마감 직후 본 값과 다를 수 있습니다.</span></div>
-    <div class="fg" id="fg"><span>—</span></div>
+    <div class="cardhead"><h2 id="h-fg">공포탐욕지수</h2><div class="seg" id="fg-range" role="group" aria-label="기간"></div></div>
+    <div class="legend"><span><i class="sw" style="background:var(--s-fg)"></i>CNN 공포탐욕지수</span><span><i class="sw" style="background:var(--alert)"></i>10 기준선</span><span>세로 점선 = 에피소드 시작일</span></div>
+    <div class="chart" id="ch-fg"><p class="empty">불러오는 중입니다…</p></div>
+    <p class="muted small">CNN은 지난 값을 나중에 고칩니다. 마감 직후 본 값과 다를 수 있습니다.</p>
   </section>
 
   <footer>가격: Yahoo Finance 일봉 · 공포탐욕지수: CNN(whit3rabbit/fear-greed-data 수집본) · 평일 매일 자동 갱신. 무한매수법 규칙은 라오어 님 원문(<a href="https://cafe.naver.com/infinitebuying/79263" target="_blank" rel="noopener">일반모드</a>, <a href="https://cafe.naver.com/infinitebuying/79264" target="_blank" rel="noopener">소진후 리버스모드</a>)을 참고하세요. 계산은 참고용입니다.</footer>
@@ -384,9 +418,171 @@ footer { font-size: 12px; color: var(--faint); }
       '</tbody></table></div>' : '';
   }
 
-  function renderFg() {
-    $('fg').innerHTML = fg.length ? fg.slice(-12).map(([d, v]) => `<span class="${v < 10 ? 'low' : ''}">${esc(d.slice(5))} · ${Number(v).toFixed(1)}</span>`).join('') : '<span>—</span>';
+  // ---- 차트 (백테스트 페이지와 같은 선 차트)
+  const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+  function niceTicks(lo, hi, count) {
+    if (!(hi > lo)) hi = lo + 1;
+    const raw = (hi - lo) / count, mag = Math.pow(10, Math.floor(Math.log10(raw)));
+    const step = [1, 2, 2.5, 5, 10].map((k) => k * mag).find((s) => s >= raw) || 10 * mag;
+    const t = []; for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) t.push(+v.toFixed(10));
+    return t;
   }
+  const svgEl = (tag, attrs) => { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
+  function lineChart(host, o) {
+    host.innerHTML = '';
+    const W = Math.max(280, host.clientWidth), H = o.height || (W < 480 ? 220 : 260);
+    const m = { l: 50, r: 14, t: 16, b: 26 };
+    const iw = W - m.l - m.r, ih = H - m.t - m.b, N = o.dates.length;
+    const x = (i) => m.l + (N <= 1 ? iw / 2 : (i / (N - 1)) * iw);
+    let lo = Infinity, hi = -Infinity;
+    for (const s of o.series) for (const p of s.pts) if (fin(p[1])) { lo = Math.min(lo, p[1]); hi = Math.max(hi, p[1]); }
+    if (!isFinite(lo)) { lo = 0; hi = 1; }
+    if (o.includeZero) { lo = Math.min(lo, 0); hi = Math.max(hi, 0); }
+    if (o.yRange) { [lo, hi] = o.yRange; } else { const pad = (hi - lo) * 0.06 || 1; lo -= pad; hi += pad; }
+    const ticks = o.yTicks || niceTicks(lo, hi, 4); lo = Math.min(lo, ticks[0]); hi = Math.max(hi, ticks[ticks.length - 1]);
+    const y = (v) => m.t + ih - ((v - lo) / (hi - lo)) * ih;
+    const svg = svgEl('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': o.label });
+    for (const t of ticks) {
+      svg.append(svgEl('line', { x1: m.l, x2: W - m.r, y1: y(t), y2: y(t), stroke: css('--grid'), 'stroke-width': 1 }));
+      const tx = svgEl('text', { x: m.l - 6, y: y(t) + 3.5, 'text-anchor': 'end' }); tx.textContent = o.yFmt(t); svg.append(tx);
+    }
+    for (const r of o.refLines || []) if (r.v >= lo && r.v <= hi) svg.append(svgEl('line', { x1: m.l, x2: W - m.r, y1: y(r.v), y2: y(r.v), stroke: r.color || css('--axis'), 'stroke-width': 1, 'stroke-dasharray': r.dash || '' }));
+    const nx = W < 480 ? 3 : 5, step = Math.max(1, Math.round((N - 1) / nx));
+    const dl = (d) => d.slice(2).replace(/-/g, '.');
+    for (let i = 0; i < N; i += step) {
+      if (N - 1 - i < step * 0.5 && i !== 0) continue;
+      const tx = svgEl('text', { x: x(i), y: H - 6, 'text-anchor': i === 0 ? 'start' : 'middle' }); tx.textContent = dl(o.dates[i]); svg.append(tx);
+    }
+    if (N > 1) { const tx = svgEl('text', { x: x(N - 1), y: H - 6, 'text-anchor': 'end' }); tx.textContent = dl(o.dates[N - 1]); svg.append(tx); }
+    svg.append(svgEl('line', { x1: m.l, x2: W - m.r, y1: m.t + ih, y2: m.t + ih, stroke: css('--axis'), 'stroke-width': 1 }));
+    for (const v of o.vlines || []) if (v.i >= 0) svg.append(svgEl('line', { x1: x(v.i), x2: x(v.i), y1: m.t, y2: m.t + ih, stroke: css('--faint'), 'stroke-width': 1, 'stroke-dasharray': '3 3' }));
+    for (const s of o.series) {
+      let d = '', pen = false;
+      for (const p of s.pts) { if (!fin(p[1])) { pen = false; continue; } d += (pen ? 'L' : 'M') + x(p[0]).toFixed(1) + ' ' + y(p[1]).toFixed(1); pen = true; }
+      svg.append(svgEl('path', { d, fill: 'none', stroke: s.color, 'stroke-width': s.width || 2, 'stroke-dasharray': s.dash || '', 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
+    }
+    for (const mk of o.marks || []) if (mk.i >= 0 && fin(mk.v)) svg.append(svgEl('circle', { cx: x(mk.i), cy: y(mk.v), r: 4.5, fill: mk.hollow ? css('--panel') : mk.color, stroke: mk.hollow ? mk.color : css('--panel'), 'stroke-width': 2 }));
+    const cross = svgEl('line', { y1: m.t, y2: m.t + ih, stroke: css('--axis'), 'stroke-width': 1, visibility: 'hidden' }); svg.append(cross);
+    const dots = o.series.map((s) => { const c = svgEl('circle', { r: 4, fill: s.color, stroke: css('--panel'), 'stroke-width': 2, visibility: 'hidden' }); svg.append(c); return c; });
+    const hit = svgEl('rect', { x: m.l, y: 0, width: iw, height: H, fill: 'transparent' }); svg.append(hit);
+    host.append(svg);
+    const tip = document.createElement('div'); tip.className = 'tip'; tip.hidden = true; host.append(tip);
+    const maps = o.series.map((s) => new Map(s.pts.map((p) => [p[0], p[1]])));
+    function move(ev) {
+      const r = svg.getBoundingClientRect(), px = (ev.clientX - r.left) * (W / r.width);
+      const i = Math.max(0, Math.min(N - 1, Math.round(((px - m.l) / iw) * (N - 1))));
+      cross.setAttribute('x1', x(i)); cross.setAttribute('x2', x(i)); cross.setAttribute('visibility', 'visible');
+      let rows = '';
+      o.series.forEach((s, k) => {
+        const v = maps[k].get(i);
+        if (!fin(v)) { dots[k].setAttribute('visibility', 'hidden'); return; }
+        dots[k].setAttribute('cx', x(i)); dots[k].setAttribute('cy', y(v)); dots[k].setAttribute('visibility', 'visible');
+        rows += `<div class="r"><span><i style="background:${s.color}"></i>${esc(s.name)}</span><b>${esc(o.tipFmt(v, s))}</b></div>`;
+      });
+      const ev2 = (o.events || {})[i];
+      tip.innerHTML = `<div class="d">${esc(o.dates[i])}</div>${rows}${ev2 ? `<div class="d" style="margin:4px 0 0">${esc(ev2)}</div>` : ''}`;
+      tip.hidden = false;
+      const tw = tip.offsetWidth, hostW = host.clientWidth, cx = (x(i) / W) * hostW;
+      tip.style.left = (cx + 12 + tw > hostW ? Math.max(0, cx - tw - 12) : cx + 12) + 'px';
+      tip.style.top = '4px';
+    }
+    function leave() { tip.hidden = true; cross.setAttribute('visibility', 'hidden'); dots.forEach((d) => d.setAttribute('visibility', 'hidden')); }
+    hit.addEventListener('pointermove', move); hit.addEventListener('pointerdown', move); hit.addEventListener('pointerleave', leave);
+  }
+  const kfmt = (v) => Math.abs(v) >= 1000 ? '$' + (v / 1000).toFixed(v % 1000 ? 1 : 0) + 'k' : '$' + v.toFixed(0);
+
+  // 가격 차트 + 평가금 차트: 두 종목 전고점 조금 전부터 마지막 종가일까지
+  function renderCharts(st) {
+    const base = bars.TQQQ;
+    if (!base || !base.length) return;
+    const peaks = TK.map((t) => sim[t] && sim[t].peakDate).filter(Boolean);
+    let i0 = peaks.length ? base.findIndex((b) => b.date >= peaks.reduce((a, b) => a < b ? a : b)) : base.findIndex((b) => b.date >= S().start);
+    i0 = Math.max(0, i0 - 10);
+    const dates = base.slice(i0).map((b) => b.date);
+    const idx = new Map(dates.map((d, i) => [d, i]));
+    const iStart = dates.findIndex((d) => d >= S().start);
+    const events = {};
+    const addEv = (i, s) => { if (i >= 0) events[i] = events[i] ? events[i] + ' · ' + s : s; };
+    addEv(iStart, '에피소드 시작일');
+    const series = [], marks = [];
+    for (const t of TK) {
+      const s = sim[t], color = css(t === 'TQQQ' ? '--s-tqqq' : '--s-soxl');
+      const close = new Map((bars[t] || []).map((b) => [b.date, b]));
+      // 분할이 있어도 이어지도록 고점 이후 분할을 되돌린 가격으로 지수화
+      const pk = s && s.peakDate ? s.peakDate : dates[0];
+      let factor = 1; const adj = new Array(dates.length).fill(null);
+      for (let i = dates.length - 1; i >= 0; i--) { const b = close.get(dates[i]); if (!b) continue; adj[i] = b.close / factor; if (b.split !== 1) factor *= b.split; }
+      const ip = idx.has(pk) ? idx.get(pk) : 0, basev = adj[ip];
+      const pts = adj.map((v, i) => [i, v == null || !basev ? null : v / basev * 100]);
+      series.push({ name: t, color, pts, width: st.per[t].wt > 0 ? 2 : 1.25 });
+      marks.push({ i: ip, v: 100, color, hollow: true }); addEv(ip, `${t} 전고점`);
+      if (s && s.ended && idx.has(s.exitDate)) { const ie = idx.get(s.exitDate); marks.push({ i: ie, v: pts[ie][1], color }); addEv(ie, `${t} 시뮬 사이클 종료·매도`); }
+    }
+    lineChart($('ch-price'), { dates, series, marks, vlines: [{ i: iStart }], refLines: [{ v: 100 }], events,
+      yFmt: (v) => v.toFixed(0), tipFmt: (v) => v.toFixed(1), label: '전고점 대비 가격 지수' });
+
+    // 평가금·투입금: 기록한 날마다 예산을 넣고 산 주식을 더한다(요약과 같은 규칙)
+    $('h-val').textContent = `적립 평가금과 투입금 (${S().n}분할 · ${S().ratio})`;
+    if (!st.rows.length) { $('ch-val').innerHTML = '<p class="empty">매수를 기록하면 그려집니다.</p>'; return; }
+    const w = weights(S().ratio), daily = Number(S().daily) || 0;
+    const byDate = new Map(st.rows.map((r) => [r.date, r]));
+    const acc = {}; for (const t of TK) acc[t] = { days: 0, dep: 0, spent: 0, shares: 0, proceeds: 0, soldQ: 0 };
+    const val = [], dep = [];
+    for (let i = 0; i < dates.length; i++) {
+      const d = dates[i];
+      if (d < S().start) { val.push([i, null]); dep.push([i, null]); continue; }
+      let v = 0, dsum = 0;
+      for (const t of TK) {
+        const a = acc[t], sell = DB.sells[t], r = byDate.get(d);
+        if (r && w[t] > 0 && !(sell && d >= sell.date) && a.days < BUY_DAYS) {
+          a.days++; a.dep += daily * w[t];
+          const q = Number(r[t] && r[t].q) || 0, p = Number(r[t] && r[t].p) || 0; a.shares += q; a.spent += q * p;
+        }
+        if (sell && d === sell.date) { a.soldQ = Math.min(Number(sell.q) || 0, a.shares); a.proceeds = a.soldQ * (Number(sell.p) || 0); addEv(i, `${t} 매도 기록`); }
+        const b = (bars[t] || []).find((x) => x.date === d);
+        v += (a.shares - a.soldQ) * (b ? b.close : 0) + (a.dep - a.spent) + a.proceeds; dsum += a.dep;
+      }
+      if (byDate.has(d)) addEv(i, '매수 기록');
+      val.push([i, dsum ? v : null]); dep.push([i, dsum ? dsum : null]);
+    }
+    // 적립은 시작일부터라 이 차트는 시작일 조금 전부터 그린다
+    const v0 = Math.max(0, iStart - 3), sh = (a) => a.slice(v0).map(([i, v]) => [i - v0, v]);
+    const ev2 = {}; for (const k in events) if (k >= v0) ev2[k - v0] = events[k];
+    lineChart($('ch-val'), { dates: dates.slice(v0), includeZero: true, vlines: [{ i: iStart - v0 }], events: ev2,
+      series: [
+        { name: '평가금', color: css('--s-strat'), pts: sh(val) },
+        { name: '투입금', color: css('--s-dep'), pts: sh(dep), dash: '5 4', width: 1.5 },
+      ],
+      yFmt: kfmt, tipFmt: (v) => money(v, 2), label: '적립 평가금과 투입금' });
+  }
+
+  // 공포탐욕지수 차트
+  const FG_RANGES = [['3개월', 63], ['6개월', 126], ['1년', 252], ['3년', 756]];
+  let fgRange = 126;
+  try { const r = Number(localStorage.getItem('crash-accum-fg-range')); if (FG_RANGES.some((x) => x[1] === r)) fgRange = r; } catch (e) { /* 무시 */ }
+  function renderFgRange() {
+    $('fg-range').innerHTML = FG_RANGES.map(([l, n]) => `<button type="button" data-n="${n}" aria-pressed="${n === fgRange}">${l}</button>`).join('');
+  }
+  $('fg-range').addEventListener('click', (ev) => {
+    const b = ev.target.closest('[data-n]'); if (!b) return;
+    fgRange = Number(b.dataset.n); try { localStorage.setItem('crash-accum-fg-range', String(fgRange)); } catch (e) { /* 무시 */ }
+    renderFgRange(); renderFg();
+  });
+  function renderFg() {
+    if (!fg.length) { $('ch-fg').innerHTML = '<p class="empty">데이터가 없습니다.</p>'; return; }
+    const part = fg.slice(-fgRange), dates = part.map((x) => x[0]);
+    const iStart = dates.findIndex((d) => d >= S().start);
+    const events = {}; if (iStart >= 0) events[iStart] = '에피소드 시작일';
+    part.forEach(([, v], i) => { if (v < 10) events[i] = (events[i] ? events[i] + ' · ' : '') + '10 미만'; });
+    lineChart($('ch-fg'), { dates, height: 220, yRange: [0, 100], yTicks: [0, 10, 25, 50, 75, 100], events,
+      vlines: iStart > 0 ? [{ i: iStart }] : [], refLines: [{ v: 10, color: css('--alert'), dash: '4 3' }],
+      series: [{ name: '공포탐욕지수', color: css('--s-fg'), pts: part.map(([, v], i) => [i, v]) }],
+      marks: part.map(([, v], i) => v < 10 ? { i, v, color: css('--alert') } : null).filter(Boolean),
+      yFmt: (v) => String(v), tipFmt: (v) => v.toFixed(1), label: '공포탐욕지수' });
+  }
+  renderFgRange();
+  let rz = null;
+  window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (bars.TQQQ) { renderCharts(compute()); renderFg(); } }, 150); });
 
   function renderSettings() {
     $('c-start').value = S().start; $('c-daily').value = S().daily; $('c-ratio').value = S().ratio;
@@ -402,7 +598,7 @@ footer { font-size: 12px; color: var(--faint); }
   function renderAll() {
     runSim();
     const st = compute();
-    renderMeta(st); renderSignal(st); renderSummary(st); renderList(); renderSells(); renderFg();
+    renderMeta(st); renderSummary(st); renderCharts(st); renderSignal(st); renderList(); renderSells(); renderFg();
     if (!formDirty) fillBuy(st, nextDate(st));
     if (!$('s-date').value) prefillSell(st);
   }
