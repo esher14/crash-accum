@@ -1,4 +1,4 @@
-/* 폭락장 적립: 매도일 판정 (브라우저용). backtest.py 의 peak_before · mubae_exit 를 그대로 옮긴 것.
+/* 폭락장 적립: 매도일 판정 (브라우저용). backtest.py 의 peak_before · mubae_exit · consensus_exit 를 그대로 옮긴 것.
  * 무매 계산은 engine.js(무매 백테스터 엔진 사본)를 쓴다. 결과가 Python과 같은지 test_live_js.py 로 검증한다. */
 (function (root) {
   'use strict';
@@ -43,12 +43,60 @@
       next: res.nextOrders };
   }
 
-  // 한 종목 상태: 고점과 매도 판정
-  function tickerState(bars, ticker, n, start) {
-    const pk = peakBefore(bars, start);
-    if (!pk) return null;
-    return Object.assign({ peakDate: pk.date, peakClose: pk.close }, mubaeExit(bars, ticker, n, pk.date, start));
+  // 다수 출발점 매도 판정 (backtest.py consensus_exit 와 같음)
+  // 전고점 전 500거래일 안 2거래일 간격 출발점마다 무매를 돌려, start 이후 절반 넘게 사이클이 끝난 첫날 종가에 매도
+  const ORIGIN_LOOKBACK = 500, ORIGIN_STEP = 2;
+  const med = (a) => { if (!a.length) return null; const s = a.slice().sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+  function consensusExit(bars, ticker, n, peakDate, start) {
+    const dates = bars.map((b) => b.date);
+    const ip = dates.indexOf(peakDate);
+    const iEp = dates.findIndex((d) => d >= start);
+    const end = dates[Math.min(dates.length - 1, iEp + 600)];
+    const found = [];
+    for (let i = Math.max(0, ip - ORIGIN_LOOKBACK); i < ip; i += ORIGIN_STEP) {
+      const o = dates[i];
+      const res = root.MubaeEngine.run({ ticker, n, principal: MUBAE_PRINCIPAL, start: o, end }, bars);
+      const c = res.cycles.find((x) => x.end >= start) || null;
+      found.push({ origin: o, cycle: c, early: res.cycles.filter((x) => x.end < start).length, res });
+    }
+    const total = found.length;
+    const ends = found.filter((f) => f.cycle).map((f) => f.cycle.end).sort();
+    let sell = null, cnt = 0;
+    for (let i = iEp; i < dates.length; i++) {
+      while (cnt < ends.length && ends[cnt] <= dates[i]) cnt++;
+      if (cnt * 2 > total) { sell = dates[i]; break; }
+    }
+    const base = { origins: total, method: 'consensus' };
+    if (sell) {
+      const reps = found.filter((f) => f.cycle && f.cycle.end === sell), rep = reps[reps.length - 1];
+      return Object.assign(base, { ended: true, exitDate: sell, exitPrice: bars[dates.indexOf(sell)].close, exitHow: '종가',
+        cycleStart: rep.cycle.start, cycleRetPct: rep.cycle.retPct, earlyCycles: rep.early, firstBuy: rep.origin,
+        agree: cnt / total, sameDay: reps.length / total });
+    }
+    // 진행 중: 아직 안 끝난 출발점들의 현재 상태 요약
+    const open = found.filter((f) => !f.cycle);
+    const lasts = open.map((f) => ({ last: f.res.daily[f.res.daily.length - 1], next: f.res.nextOrders, cs: f.res.stats.openCycle ? f.res.stats.openCycle.start : null }));
+    const rev = lasts.filter((x) => x.last && x.last.mode === 'REVERSE').length;
+    const lims = lasts.map((x) => x.next && x.next.limitSell && x.next.limitSell[1] > 0 ? x.next.limitSell[0] : null).filter((v) => v != null);
+    const cs = {}; for (const x of lasts) if (x.cs) cs[x.cs] = (cs[x.cs] || 0) + 1;
+    const csTop = Object.entries(cs).sort((a, b) => b[1] - a[1])[0];
+    const last = lasts.length ? lasts[0].last : null;
+    return Object.assign(base, { ended: false, exitDate: null, exitPrice: null, exitHow: '', agree: (total - open.length) / total,
+      openCount: open.length, reverseShare: open.length ? rev / open.length : null,
+      medianT: med(lasts.map((x) => x.last && x.last.T).filter((v) => v != null)),
+      medianAvg: med(lasts.map((x) => x.last && x.last.avg).filter((v) => v)),
+      limitMin: lims.length ? Math.min(...lims) : null, limitMed: med(lims), limitCount: lims.length,
+      cycleStart: csTop ? csTop[0] : null, cycleStartShare: csTop ? csTop[1] / open.length : null,
+      simDate: last ? last.date : null, close: last ? last.close : null });
   }
 
-  root.CrashSim = { peakBefore, mubaeExit, tickerState };
+  // 한 종목 상태: 고점과 매도 판정 (method 'consensus' 기본, 'peak' 는 이전 규칙)
+  function tickerState(bars, ticker, n, start, method) {
+    const pk = peakBefore(bars, start);
+    if (!pk) return null;
+    const r = method === 'peak' ? mubaeExit(bars, ticker, n, pk.date, start) : consensusExit(bars, ticker, n, pk.date, start);
+    return Object.assign({ peakDate: pk.date, peakClose: pk.close }, r);
+  }
+
+  root.CrashSim = { peakBefore, mubaeExit, consensusExit, tickerState };
 })(typeof window !== 'undefined' ? window : globalThis);

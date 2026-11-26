@@ -28,7 +28,8 @@ def main():
                 "paths": {e["start"]: e["paths"] for e in v["episodes"]}}
         (VIZ_DATA / f"b{b}.json").write_text(json.dumps(slim, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     bt.OUT, bt.DAILY_USD = out0, 55.0
-    shutil.copyfile(out0 / "viz.json", bt.HERE / "viz" / "viz.json")
+    # 기본 $55 결과를 아티팩트·사이트 기본 파일로
+    shutil.copyfile(out0 / "budgets" / "b55" / "viz.json", bt.HERE / "viz" / "viz.json")
     print("저장:", VIZ_DATA)
 
 

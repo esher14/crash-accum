@@ -1,4 +1,4 @@
-# 폭락장 적립 백테스트 · 실전 기록
+﻿# 폭락장 적립 백테스트 · 실전 기록
 
 사이트: https://esher14.github.io/crash-accum/ (백테스트) · https://esher14.github.io/crash-accum/tracker.html (실전 기록)
 
@@ -15,6 +15,7 @@ CNN 공포탐욕지수가 10 미만으로 떨어진 날부터 TQQQ·SOXL을 하�
 - `build_budgets.py`: 하루 예산($55~150)별 결과를 `viz/data/`로. `backtest.py` 다음에 실행.
 - `budget_analysis.py`, `start_sensitivity.py`: 예산 상한, 시작일 민감도 분석.
 - `origin_sensitivity.py`: 무매 시뮬 출발점(전고점 ±1~10거래일, 20·60·120거래일 전)에 따른 매도일·수익률 민감도.
+- `compare_rules.py`: 매도 규칙 비교(전고점일 시작 vs 다수 출발점).
 - `origin_reality.py`: 전고점 전 500거래일 안 여러 날(2일 간격)에 무매를 시작한 경우 실제 사이클 시작·매도일 분포와 '전고점일/다음날 시작' 가정의 일치율.
 - `scripts/fetch_data.py`: 사이트용 데이터 갱신(Actions가 실행).
 - `test_live_js.py`: 사이트의 매도일 판정이 Python과 같은지 검증(Edge 헤드리스). 엔진을 바꾸면 실행.

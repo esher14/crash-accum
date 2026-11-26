@@ -3,9 +3,11 @@ TQQQ·SOXL 폭락장 적립 백테스트 (무매 사이클 종료 시 매도)
 
 시작: CNN 공포탐욕지수 10 미만 첫날. 직전 10 미만 날에서 45일(달력)을 넘겨 다시 10 미만이면 새 에피소드.
 매수: 하루 55달러 x 252거래일. 종목별 현금에 예산을 비율대로 더하고, 그날 종가로 정수 주를 산다(남은 현금 이월).
-매도: 폭락 전 전고점(에피소드 시작일 직전 252거래일 최고 종가일)에 같은 종목 무매를 새로 시작했다고 보고,
-      에피소드 시작일 이후 처음 끝나는 그 무매 사이클의 종료일에 그 종목 적립분을 전량 매도한다.
-      매도 가격: 그날 무매가 지정가로만 끝났으면 지정가, 아니면 종가.
+매도(다수 출발점, 2026-11-26부터): 폭락 전 전고점(에피소드 시작일 직전 252거래일 최고 종가일) 이전 500거래일 안의
+      여러 날(2거래일 간격, 약 250개)에 같은 종목 무매를 시작한 사람들을 모두 돌려,
+      에피소드 시작일 이후 그중 절반 넘게 사이클이 끝난 첫날 종가에 그 종목 적립분을 전량 매도한다.
+      (--peak-exit: 이전 규칙. 전고점일에 무매를 시작했다고 보고 시작일 이후 처음 끝나는 사이클 종료일에 매도,
+       매도가는 그날 무매가 지정가로만 끝났으면 지정가, 아니면 종가.)
       매도 뒤에는 그 종목 적립을 멈추고 남은 예산은 쓰지 않는다(투입금에서 빠짐).
 무매: 저장소 엔진의 복사본(engine_copy/). 20분할·40분할, 목표수익률은 종목 기본값(TQQQ 15%, SOXL 20%).
 수수료·세금·배당·환율 제외. 모든 금액은 USD.
@@ -125,6 +127,59 @@ def mubae_exit(bars, ticker, n, peak_date, ep_start):
             "cycle_ret_pct": None, "cycle_maxT": None, "early_cycles": len(early), "mubae_first": first_start}
 
 
+ORIGIN_LOOKBACK, ORIGIN_STEP = 500, 2   # 다수 출발점: 전고점 전 500거래일 안, 2거래일 간격(약 250개)
+EXIT_RULE = "consensus"                  # "consensus"(다수 출발점) 또는 "peak"(전고점일 시작, 이전 규칙)
+_CONSENSUS_CACHE = {}
+
+
+def consensus_exit(bars, ticker, n, peak_date, ep_start):
+    """전고점 전 500거래일 안 여러 날(2거래일 간격)에 무매를 시작한 사람들을 모두 돌려,
+    ep_start 이후 그중 절반 넘게 사이클이 끝난 첫날을 매도일로 본다. 매도가는 그날 종가.
+    대표 사이클 정보는 바로 그날 사이클이 끝난 출발점 중 전고점에 가장 가까운 것에서 가져온다."""
+    key = (ticker, n, peak_date, ep_start, bars[-1].date)
+    if key in _CONSENSUS_CACHE:
+        return _CONSENSUS_CACHE[key]
+    dates = [b.date for b in bars]
+    ip = dates.index(peak_date)
+    origins = [dates[i] for i in range(max(0, ip - ORIGIN_LOOKBACK), ip, ORIGIN_STEP)]
+    i_ep = next(i for i, d in enumerate(dates) if d >= ep_start)
+    end = dates[min(len(dates) - 1, i_ep + 600)]
+    found = []   # (origin, exit_cycle or None, early count)
+    for o in origins:
+        res = run(Config(ticker=ticker, n=n, principal=MUBAE_PRINCIPAL, start=o, end=end), bars, keep_daily=False)
+        c = next((c for c in res.cycles if c["end"] >= ep_start), None)
+        found.append((o, c, sum(1 for x in res.cycles if x["end"] < ep_start)))
+    total = len(found)
+    ends = sorted(c["end"] for _, c, _ in found if c)
+    sell, cnt = None, 0
+    for d in dates[i_ep:]:
+        while cnt < len(ends) and ends[cnt] <= d:
+            cnt += 1
+        if cnt * 2 > total:
+            sell = d
+            break
+    ended_now = sum(1 for _, c, _ in found if c and c["end"] <= dates[-1])
+    if sell:
+        rep = [f for f in found if f[1] and f[1]["end"] == sell][-1]
+        c = rep[1]
+        out = {"exit_date": sell, "exit_price": bars[dates.index(sell)].close, "exit_how": "종가",
+               "cycle_start": c["start"], "cycle_ret_pct": c["ret_pct"], "cycle_maxT": c["max_T"],
+               "early_cycles": rep[2], "mubae_first": rep[0],
+               "origins": total, "agree": cnt / total, "same_day": sum(1 for _, x, _ in found if x and x["end"] == sell) / total}
+    else:
+        out = {"exit_date": None, "exit_price": None, "exit_how": "", "cycle_start": None, "cycle_ret_pct": None,
+               "cycle_maxT": None, "early_cycles": None, "mubae_first": None,
+               "origins": total, "agree": ended_now / total, "same_day": None}
+    _CONSENSUS_CACHE[key] = out
+    return out
+
+
+def sell_rule(bars, ticker, n, peak_date, ep_start):
+    if EXIT_RULE == "peak":
+        return mubae_exit(bars, ticker, n, peak_date, ep_start)
+    return consensus_exit(bars, ticker, n, peak_date, ep_start)
+
+
 # ----------------------------------------------------------------------------- 적립
 def run_accum(bars_by_t, start, w, exits):
     """한 에피소드·한 비율. exits[t] = mubae_exit 결과."""
@@ -236,7 +291,10 @@ def write_csv(path, rows):
 
 
 def main():
+    global EXIT_RULE
     refresh = "--refresh" in sys.argv
+    if "--peak-exit" in sys.argv:
+        EXIT_RULE = "peak"
     bars_by_t = {t: pdata.load(t, refresh=refresh) for t in TICKERS}
     for t, bs in bars_by_t.items():
         print(f"{t}: {bs[0].date} ~ {bs[-1].date} ({len(bs)}행)")
@@ -265,7 +323,7 @@ def main():
             exits = {}
             for t in TICKERS:
                 pk, look = peak_before(bars_by_t[t], e["start"])
-                ex = mubae_exit(bars_by_t[t], t, n, pk, e["start"])
+                ex = dict(sell_rule(bars_by_t[t], t, n, pk, e["start"]))
                 ex.update(peak_date=pk, lookback=look)
                 exits[t] = ex
                 exit_rows.append({"episode": e["start"], "n": n, "ticker": t, "peak_date": pk, "lookback_days": look,
@@ -273,7 +331,9 @@ def main():
                                   "exit_cycle_start": ex["cycle_start"], "exit_date": ex["exit_date"] or "(미종료)",
                                   "exit_price": ex["exit_price"], "exit_how": ex["exit_how"],
                                   "mubae_cycle_ret_pct": None if ex["cycle_ret_pct"] is None else round(ex["cycle_ret_pct"], 2),
-                                  "mubae_cycle_maxT": ex["cycle_maxT"]})
+                                  "mubae_cycle_maxT": ex["cycle_maxT"],
+                                  "origins": ex.get("origins", ""), "agree_on_exit": None if ex.get("agree") is None else round(ex["agree"], 3),
+                                  "same_day_share": None if ex.get("same_day") is None else round(ex["same_day"], 3)})
             exits_by_n[n] = exits
             for w, lab in RATIOS:
                 r = run_accum(bars_by_t, e["start"], w, exits)
@@ -306,7 +366,10 @@ def main():
             "price": {t: [round(adj[t].get(d, float("nan")), 4) for d in dates] for t in TICKERS},
             "exits": {str(n): {t: {"peak": ex["peak_date"], "exit": ex["exit_date"], "cycle_start": ex["cycle_start"],
                                    "early": ex["early_cycles"], "cycle_ret": None if ex["cycle_ret_pct"] is None else round(ex["cycle_ret_pct"], 2),
-                                   "maxT": None if ex["cycle_maxT"] is None else round(ex["cycle_maxT"], 2)}
+                                   "maxT": None if ex["cycle_maxT"] is None else round(ex["cycle_maxT"], 2),
+                                   "agree": None if ex.get("agree") is None else round(ex["agree"], 3),
+                                   "same_day": None if ex.get("same_day") is None else round(ex["same_day"], 3),
+                                   "origins": ex.get("origins")}
                                for t, ex in ex_n.items()} for n, ex_n in exits_by_n.items()},
             "paths": {n: {lab: [[pos[d], round(v, 2), round(dp, 2)] for d, v, dp in p] for lab, p in pn.items()}
                       for n, pn in paths.items()},

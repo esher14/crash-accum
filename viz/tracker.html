@@ -131,7 +131,7 @@ footer { font-size: 12px; color: var(--faint); }
 
   <header class="lead">
     <h1>폭락장 적립 기록</h1>
-    <p class="muted small">공포탐욕지수가 10 아래로 내려간 날부터 하루 예산을 정해진 비율로 적립합니다. 고점부터 규칙대로 돌린 무매 시뮬레이션의 사이클이 끝나면 그 종목 적립분을 전량 매도합니다. 기록은 이 브라우저에만 저장됩니다.</p>
+    <p class="muted small">공포탐욕지수가 10 아래로 내려간 날부터 하루 예산을 정해진 비율로 적립합니다. 전고점 전 여러 날(약 250개)에 시작한 무매를 시뮬레이션해, 그중 절반 넘게 사이클이 끝난 날 그 종목 적립분을 전량 매도합니다. 기록은 이 브라우저에만 저장됩니다.</p>
     <div class="meta" id="meta"><span class="chip">불러오는 중…</span></div>
   </header>
 
@@ -172,7 +172,7 @@ footer { font-size: 12px; color: var(--faint); }
   <div class="two">
     <section class="card cc" aria-labelledby="h-price">
       <h3 id="h-price">가격 (각 종목 전고점 종가 = 100)</h3>
-      <div class="legend"><span><i class="sw" style="background:var(--s-tqqq)"></i>TQQQ</span><span><i class="sw" style="background:var(--s-soxl)"></i>SOXL</span><span>○ 전고점 · ● 시뮬 사이클 종료 · 세로 점선 = 에피소드 시작일</span></div>
+      <div class="legend"><span><i class="sw" style="background:var(--s-tqqq)"></i>TQQQ</span><span><i class="sw" style="background:var(--s-soxl)"></i>SOXL</span><span>○ 전고점 · ● 다수 출발점 사이클 종료 · 세로 점선 = 에피소드 시작일</span></div>
       <div class="chart" id="ch-price"><p class="empty">가격을 불러오는 중입니다…</p></div>
     </section>
     <section class="card cc" aria-labelledby="h-val">
@@ -317,22 +317,24 @@ footer { font-size: 12px; color: var(--faint); }
       const s = sim[t], p = st.per[t], off = p.wt <= 0;
       const head = (pill) => `<div class="name"><i style="background:${COLOR[t]}"></i>${t}<span class="pill">${pill}</span>${off ? '<span class="muted small">적립 비율 0</span>' : ''}</div>`;
       if (!s || s.error) return `<div class="tk">${head('계산 불가')}<p class="small muted">${esc(s && s.error || '시작일 이전 가격이 부족합니다.')}</p></div>`;
+      const pctTxt = (x) => fin(x) ? (x * 100).toFixed(0) + '%' : '—';
       if (s.ended) {
-        return `<div class="tk end${off ? ' off' : ''}">${head('사이클 종료 · 적립분 매도')}
-          <p class="big">${esc(s.exitDate)} ${esc(s.exitHow)} ${money(s.exitPrice, 2)}에 시뮬레이션 사이클이 끝났습니다.</p>
+        return `<div class="tk end${off ? ' off' : ''}">${head('다수 출발점 사이클 종료 · 적립분 매도')}
+          <p class="big">${esc(s.exitDate)}에 출발점 ${pctTxt(s.agree)}의 사이클이 끝났습니다. 그날 종가 ${money(s.exitPrice, 2)} 기준 매도입니다.</p>
           <p class="small">${p.sold ? '매도 기록이 있습니다.' : `보유 ${p.left}주를 전량 매도하고 아래 매도 기록에 남기세요.`}</p>
-          <div class="kv"><span>고점(무매 시작)</span><span>${esc(s.peakDate)} · ${money(s.peakClose, 2)}</span><span>끝난 사이클 시작</span><span>${esc(s.cycleStart || '—')}</span></div></div>`;
+          <div class="kv"><span>그날 끝난 출발점</span><span>${pctTxt(s.sameDay)} · ${s.origins}개 중</span><span>전고점</span><span>${esc(s.peakDate)} · ${money(s.peakClose, 2)}</span><span>대표 사이클 시작</span><span>${esc(s.cycleStart || '—')}</span></div></div>`;
       }
-      const gap = fin(s.close) && s.avg ? s.close / s.avg - 1 : null;
-      const lim = s.next && s.next.limitSell && s.next.limitSell[1] > 0 ? s.next.limitSell[0] : null;
-      return `<div class="tk${off ? ' off' : ''}">${head('진행 중')}
+      const gap = fin(s.close) && s.medianAvg ? s.close / s.medianAvg - 1 : null;
+      const ended = Math.round((s.agree || 0) * s.origins);
+      return `<div class="tk${off ? ' off' : ''}">${head(`진행 중 · 종료 ${pctTxt(s.agree)}`)}
         <div class="kv">
-          <span>상태</span><span>${esc(MODE[s.mode] || s.mode || '—')} · T ${fin(s.T) ? s.T.toFixed(2) : '—'} / ${esc(S().n)}</span>
-          <span>시뮬 평단</span><span>${money(s.avg, 2)}</span>
+          <span>사이클 끝난 출발점</span><span>${ended} / ${s.origins}개 (50% 넘으면 매도)</span>
+          <span>진행 중 출발점</span><span>리버스 ${pctTxt(s.reverseShare)} · T 중앙값 ${fin(s.medianT) ? s.medianT.toFixed(2) : '—'} / ${esc(S().n)}</span>
+          <span>시뮬 평단 (중앙값)</span><span>${money(s.medianAvg, 2)}</span>
           <span>종가 (${esc(s.simDate || '')})</span><span>${money(s.close, 2)} <span class="${cls(gap)}">${pct(gap)}</span></span>
-          ${lim != null ? `<span>다음 거래일 지정가</span><span>${money(lim, 2)} 체결 시 종료</span>` : ''}
-          <span>고점(무매 시작)</span><span>${esc(s.peakDate)} · ${money(s.peakClose, 2)}</span>
-          <span>현재 사이클 시작</span><span>${esc(s.cycleStart || '—')}</span>
+          ${s.limitCount ? `<span>다음 거래일 지정가</span><span>일반 모드 ${s.limitCount}개 · 최저 ${money(s.limitMin, 2)}</span>` : ''}
+          <span>전고점</span><span>${esc(s.peakDate)} · ${money(s.peakClose, 2)}</span>
+          <span>가장 많은 사이클 시작</span><span>${esc(s.cycleStart || '—')}${fin(s.cycleStartShare) ? ` (${pctTxt(s.cycleStartShare)})` : ''}</span>
         </div></div>`;
     }).join('');
   }

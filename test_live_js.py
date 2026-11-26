@@ -26,14 +26,17 @@ def main():
         starts |= {e["start"] for e in bt.find_episodes(fg) if e["start"] >= first}
     bt.FG_THRESHOLD = 10
     starts.add("2026-11-20")
-    cases = [(s, n, t) for s in sorted(starts) for n in bt.SPLITS_N for t in bt.TICKERS]
+    cases = [(s, n, t, m) for m in ("peak", "consensus") for s in sorted(starts) for n in bt.SPLITS_N for t in bt.TICKERS]
 
     py = []
-    for s, n, t in cases:
+    for s, n, t, m in cases:
         pk, _ = bt.peak_before(bars[t], s)
-        ex = bt.mubae_exit(bars[t], t, n, pk, s)
-        py.append({"peak": pk, "exit": ex["exit_date"], "price": round(ex["exit_price"], 4) if ex["exit_price"] else None,
-                   "cstart": ex["cycle_start"], "early": ex["early_cycles"]})
+        ex = (bt.mubae_exit if m == "peak" else bt.consensus_exit)(bars[t], t, n, pk, s)
+        d = {"peak": pk, "exit": ex["exit_date"], "price": round(ex["exit_price"], 4) if ex["exit_price"] else None,
+             "cstart": ex["cycle_start"], "early": ex["early_cycles"]}
+        if m == "consensus":
+            d["agree"] = round(ex["agree"], 4)
+        py.append(d)
 
     csv = {t: (bt.pdata.DATA_DIR / f"{t}.csv").read_text(encoding="utf-8") for t in bt.TICKERS}
     js_src = (HERE / "viz" / "engine.js").read_text(encoding="utf-8") + "\n" + (HERE / "viz" / "crash-sim.js").read_text(encoding="utf-8")
@@ -44,9 +47,11 @@ const CSV = {json.dumps(csv)};
 const CASES = {json.dumps(cases)};
 const B = {{}}; for (const t in CSV) B[t] = MubaeEngine.parseCSV(CSV[t]);
 try {{
-  const res = CASES.map(([s, n, t]) => {{ const r = CrashSim.tickerState(B[t], t, n, s);
-    return {{ peak: r.peakDate, exit: r.exitDate, price: r.exitPrice == null ? null : Math.round(r.exitPrice * 1e4) / 1e4,
-      cstart: r.cycleStart, early: r.earlyCycles }}; }});
+  const res = CASES.map(([s, n, t, m]) => {{ const r = CrashSim.tickerState(B[t], t, n, s, m);
+    const o = {{ peak: r.peakDate, exit: r.exitDate, price: r.exitPrice == null ? null : Math.round(r.exitPrice * 1e4) / 1e4,
+      cstart: r.cycleStart, early: r.earlyCycles ?? null }};
+    if (m === "consensus") o.agree = Math.round(r.agree * 1e4) / 1e4;
+    return o; }});
   document.getElementById('out').textContent = JSON.stringify(res);
 }} catch (e) {{ document.getElementById('out').textContent = 'ERROR ' + e.stack; }}
 </script>"""
@@ -54,7 +59,7 @@ try {{
         p = Path(td) / "t.html"
         p.write_text(page, encoding="utf-8")
         out = subprocess.run([EDGE, "--headless", "--disable-gpu", f"--user-data-dir={td}\\prof", "--dump-dom", p.as_uri()],
-                             capture_output=True, text=True, encoding="utf-8", timeout=300).stdout
+                             capture_output=True, text=True, encoding="utf-8", timeout=900).stdout
     m = re.search(r'<pre id="out">(.*?)</pre>', out, re.S)
     txt = html.unescape(m.group(1)) if m else out[:500]
     if not txt.startswith("["):
