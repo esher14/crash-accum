@@ -206,7 +206,7 @@ footer { font-size: 12px; color: var(--faint); }
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const fin = (x) => typeof x === 'number' && isFinite(x);
   const money = (x, d = 0) => !fin(x) ? '—' : (x < 0 ? '-$' : '$') + Math.abs(x).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
-  const smoney = (x) => !fin(x) ? '—' : (x >= 0 ? '+' : '') + money(x);
+  const smoney = (x, d = 0) => !fin(x) ? '—' : (x >= 0 ? '+' : '') + money(x, d);
   const pct = (x, d = 1) => !fin(x) ? '—' : (x >= 0 ? '+' : '') + (x * 100).toFixed(d) + '%';
   const cls = (x) => !fin(x) ? '' : x > 0 ? 'pos' : x < 0 ? 'neg' : '';
   const weights = (ratio) => { const [a, b] = String(ratio).split(':').map(Number); const s = (a + b) || 10; return { TQQQ: a / s, SOXL: b / s }; };
@@ -308,8 +308,8 @@ footer { font-size: 12px; color: var(--faint); }
     const over = prin > 0 && st.dep > prin, lret = loan ? st.profit / loan : null;
     const tiles = [
       ['투입금' + (over ? ' ▲' : ''), money(st.dep), (over ? `원금 ${money(prin)}보다 ${money(st.dep - prin)} 초과 · ` : '') + `원금 대비 ${prin ? (st.dep / prin * 100).toFixed(0) : '—'}%`, over ? 'over-t' : ''],
-      ['평가금', money(st.value), `미사용 현금 ${money(TK.reduce((s, t) => s + st.per[t].cash, 0), 2)}`, ''],
-      ['수익금', `<span class="${cls(st.profit)}">${smoney(st.profit)}</span>`, '', ''],
+      ['평가금', money(st.value, 2), `미사용 현금 ${money(TK.reduce((s, t) => s + st.per[t].cash, 0), 2)}`, ''],
+      ['수익금', `<span class="${cls(st.profit)}">${smoney(Math.round(st.profit * 100) / 100, 2)}</span>`, '', ''],
       ['수익률 (투입금 대비)', `<span class="${cls(st.ret)}">${pct(st.ret)}</span><span class="sub">대출比 ${pct(lret)}</span>`, `대출금 ${money(loan)} 기준`, ''],
       ...TK.filter((t) => st.per[t].wt > 0).map((t) => { const p = st.per[t];
         return [`${t} 보유`, `${p.left.toLocaleString('en-US')}주`, `평단 ${money(p.avg, 2)} · 종가 ${p.lb ? money(p.lb.close, 2) : '—'}${p.sold ? ' · 매도함' : ''}`, '']; }),
