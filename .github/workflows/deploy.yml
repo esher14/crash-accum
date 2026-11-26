@@ -1,0 +1,44 @@
+name: 데이터 갱신 & 배포
+
+on:
+  schedule:
+    - cron: "40 21 * * 1-5"   # 평일 21:40 UTC = 한국시간 다음날 06:40 (가격 먼저 받기)
+    - cron: "17 23 * * 1-5"   # 평일 23:17 UTC = 한국시간 다음날 08:17 (가격 확정값)
+    - cron: "30 7 * * 2-6"    # 07:30 UTC = 한국시간 16:30 (공포탐욕지수 수집본이 올라온 뒤)
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 가격·공포탐욕지수 받기
+        run: python scripts/fetch_data.py
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: viz
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

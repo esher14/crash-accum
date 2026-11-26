@@ -1,0 +1,6 @@
+__pycache__/
+output/
+live_state.json
+live_page/
+*.pyc
+crash-accum-*.json

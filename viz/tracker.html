@@ -1,0 +1,483 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>폭락장 적립 기록</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
+<style>
+/* 레이아웃: 위 탭(백테스트 ↔ 실전 기록) → 매도 신호 → 요약 → 매수 기록 → 내역 → 매도 → 설정·백업 */
+:root {
+  --bg: #f6f7f9; --panel: #ffffff; --ink: #191c20; --muted: #5d6470; --faint: #8a919c;
+  --line: #e4e7ec; --chip: #eef1f5;
+  --accent: #0f766e; --accent-soft: #e2f3f1;
+  --s-tqqq: #257de0; --s-soxl: #f47230; --s-over: #6a4ce2;
+  --up: #d23b3b; --down: #2563eb;
+  --alert: #b42318; --alert-soft: #fdecea; --warn: #9a6700; --warn-soft: #fff6dc;
+  --font: "IBM Plex Sans KR", system-ui, -apple-system, "Segoe UI", "Malgun Gothic", sans-serif;
+  --r: 12px; color-scheme: light;
+}
+@media (prefers-color-scheme: dark) { :root {
+  --bg: #0f1113; --panel: #181b1f; --ink: #eceef1; --muted: #a1a8b3; --faint: #737b86;
+  --line: #2a2f35; --chip: #23282e;
+  --accent: #3cb5a8; --accent-soft: #15302d;
+  --s-tqqq: #338ced; --s-soxl: #e76624; --s-over: #9887ef;
+  --up: #ff6a6a; --down: #6ea8ff;
+  --alert: #ff8a7a; --alert-soft: #3a1714; --warn: #e3b341; --warn-soft: #332a10; color-scheme: dark;
+} }
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { background: var(--bg); color: var(--ink); font-family: var(--font); font-size: 14px; line-height: 1.55; margin: 0; }
+.wrap { max-width: 980px; margin: 0 auto; padding-block: 18px 48px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: flex; flex-direction: column; gap: 18px; }
+h1 { font-size: 24px; margin: 0; letter-spacing: -0.01em; text-wrap: balance; }
+h2 { font-size: 17px; margin: 0; text-wrap: balance; }
+p { margin: 0; }
+a { color: var(--accent); }
+.muted { color: var(--muted); }
+.small { font-size: 12.5px; }
+.nav { display: flex; gap: 4px; background: var(--chip); border-radius: 10px; padding: 3px; align-self: flex-start; }
+.nav a { text-decoration: none; color: var(--muted); font-size: 14px; padding: 6px 14px; border-radius: 8px; }
+.nav a[aria-current="page"] { background: var(--panel); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+.lead { display: flex; flex-direction: column; gap: 6px; }
+.meta { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { font-size: 12.5px; background: var(--chip); border-radius: 999px; padding: 3px 10px; font-variant-numeric: tabular-nums; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.cardhead { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: baseline; justify-content: space-between; }
+.note { font-size: 13px; border-radius: 10px; padding: 9px 12px; background: var(--warn-soft); color: var(--warn); }
+
+.sig { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+.tk { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.tk .name { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-weight: 600; }
+.tk .name i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+.pill { font-size: 12px; font-weight: 600; border-radius: 999px; padding: 2px 9px; background: var(--accent-soft); color: var(--accent); }
+.tk.end { border-color: var(--alert); background: var(--alert-soft); }
+.tk.end .pill { background: var(--alert); color: var(--panel); }
+.tk.off { opacity: .55; }
+.kv { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.kv span:nth-child(odd) { color: var(--muted); }
+.kv span:nth-child(even) { text-align: right; }
+.big { font-size: 15px; font-weight: 600; }
+
+.headline { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
+.stat { background: var(--panel); padding: 12px 16px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.stat .k { font-size: 12px; color: var(--muted); }
+.stat .v { font-size: 21px; font-weight: 600; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+.stat .s { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.sub { font-size: 12px; font-weight: 400; color: var(--muted); margin-left: 5px; }
+.pos { color: var(--up); } .neg { color: var(--down); }
+.over-t { color: var(--s-over) !important; }
+
+form { display: flex; flex-direction: column; gap: 12px; margin: 0; }
+.row { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: flex-end; }
+.fld { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.fld label { font-size: 12px; color: var(--muted); font-weight: 600; }
+input, select { font: inherit; font-size: 16px; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 6px 9px; font-variant-numeric: tabular-nums; width: 8.5em; max-width: 100%; }
+input[type="date"] { width: 10.5em; }
+.fld.wide input { width: 16em; }
+.grp { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.grp .t { font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 6px; }
+.grp .t i { width: 9px; height: 9px; border-radius: 3px; display: inline-block; }
+.btn { font: inherit; font-size: 14px; font-weight: 600; border: 0; border-radius: 8px; padding: 7px 14px; background: var(--accent); color: var(--panel); cursor: pointer; }
+.btn.ghost { background: var(--chip); color: var(--ink); font-weight: 500; }
+.btn:disabled { opacity: .55; cursor: default; }
+.btn:focus-visible, input:focus-visible, select:focus-visible, .nav a:focus-visible, .link:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.msg { font-size: 13px; color: var(--muted); }
+.msg.err { color: var(--alert); }
+
+.tablewrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th, td { padding: 7px 9px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+th { font-size: 12px; color: var(--muted); font-weight: 500; }
+th.l, td.l { text-align: left; }
+.link { font: inherit; font-size: 12.5px; background: none; border: 0; color: var(--muted); cursor: pointer; padding: 2px 4px; text-decoration: underline; }
+.link.really { color: var(--alert); font-weight: 600; }
+.empty { color: var(--muted); font-size: 13px; padding: 10px 2px; }
+.fg { display: flex; flex-wrap: wrap; gap: 6px; }
+.fg span { font-size: 12.5px; background: var(--chip); border-radius: 6px; padding: 2px 8px; font-variant-numeric: tabular-nums; }
+.fg span.low { background: var(--alert-soft); color: var(--alert); font-weight: 600; }
+footer { font-size: 12px; color: var(--faint); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav class="nav" aria-label="페이지"><a href="./">백테스트</a><a href="tracker.html" aria-current="page">실전 기록</a></nav>
+
+  <header class="lead">
+    <h1>폭락장 적립 기록</h1>
+    <p class="muted small">공포탐욕지수가 10 아래로 내려간 날부터 하루 예산을 정해진 비율로 적립합니다. 고점부터 규칙대로 돌린 무매 시뮬레이션의 사이클이 끝나면 그 종목 적립분을 전량 매도합니다. 기록은 이 브라우저에만 저장됩니다.</p>
+    <div class="meta" id="meta"><span class="chip">불러오는 중…</span></div>
+  </header>
+
+  <p class="note" id="status" hidden></p>
+
+  <section class="card" aria-labelledby="h-sig">
+    <div class="cardhead"><h2 id="h-sig">무매 시뮬레이션 매도 신호</h2><span class="muted small" id="mkt-upd"></span></div>
+    <div class="sig" id="sig"><p class="empty">가격을 불러오는 중입니다…</p></div>
+  </section>
+
+  <section aria-label="요약" class="headline" id="sum"></section>
+
+  <section class="card" aria-labelledby="h-buy">
+    <div class="cardhead"><h2 id="h-buy">매수 기록</h2><span class="muted small" id="buy-hint"></span></div>
+    <form id="f-buy">
+      <div class="row"><div class="fld"><label for="b-date">날짜</label><input id="b-date" type="date" required></div></div>
+      <div class="row" id="b-grps"></div>
+      <div class="row"><div class="fld wide"><label for="b-memo">메모</label><input id="b-memo" type="text" maxlength="200" placeholder="선택"></div></div>
+      <div class="row"><button class="btn" type="submit">이 날짜 기록 저장</button><span class="msg" id="b-msg" role="status"></span></div>
+    </form>
+  </section>
+
+  <section class="card" aria-labelledby="h-list">
+    <div class="cardhead"><h2 id="h-list">적립 내역</h2><span class="muted small" id="list-sum"></span></div>
+    <div class="tablewrap" id="list"></div>
+  </section>
+
+  <section class="card" aria-labelledby="h-sell">
+    <div class="cardhead"><h2 id="h-sell">매도 기록</h2><span class="muted small">신호가 뜨면 실제 매도 내용을 남깁니다. 매도한 종목은 적립을 멈춥니다.</span></div>
+    <form id="f-sell">
+      <div class="row">
+        <div class="fld"><label for="s-tk">종목</label><select id="s-tk"><option>TQQQ</option><option>SOXL</option></select></div>
+        <div class="fld"><label for="s-date">매도일</label><input id="s-date" type="date" required></div>
+        <div class="fld"><label for="s-q">주 수</label><input id="s-q" type="number" min="0" step="1" inputmode="numeric" required></div>
+        <div class="fld"><label for="s-p">매도가 ($)</label><input id="s-p" type="number" min="0" step="0.01" inputmode="decimal" required></div>
+        <button class="btn" type="submit">매도 저장</button>
+      </div>
+      <span class="msg" id="s-msg" role="status"></span>
+    </form>
+    <div id="sells"></div>
+  </section>
+
+  <section class="card" aria-labelledby="h-set">
+    <div class="cardhead"><h2 id="h-set">설정</h2><span class="muted small">바꾸면 매도 신호와 요약이 바로 다시 계산됩니다.</span></div>
+    <form id="f-set">
+      <div class="row">
+        <div class="fld"><label for="c-start">에피소드 시작일</label><input id="c-start" type="date" required></div>
+        <div class="fld"><label for="c-daily">하루 예산 ($)</label><input id="c-daily" type="number" min="1" step="1" inputmode="numeric" required></div>
+        <div class="fld"><label for="c-ratio">TQQQ:SOXL</label><select id="c-ratio"><option>10:0</option><option>7:3</option><option>6:4</option><option>5:5</option><option>0:10</option></select></div>
+        <div class="fld"><label for="c-n">무매 분할</label><select id="c-n"><option value="20">20분할</option><option value="40">40분할</option></select></div>
+        <div class="fld"><label for="c-prin">원금 ($)</label><input id="c-prin" type="number" min="0" step="1" inputmode="numeric" required></div>
+        <div class="fld"><label for="c-loan">대출금 ($)</label><input id="c-loan" type="number" min="0" step="1" inputmode="numeric" required></div>
+      </div>
+      <div class="row"><button class="btn" type="submit">설정 저장</button><span class="msg" id="c-msg" role="status"></span></div>
+    </form>
+  </section>
+
+  <section class="card" aria-labelledby="h-bak">
+    <div class="cardhead"><h2 id="h-bak">백업</h2><span class="muted small">기록은 이 기기의 이 브라우저에만 있습니다. 다른 기기로 옮기거나 지켜 두려면 백업 파일을 쓰세요.</span></div>
+    <div class="row">
+      <button class="btn ghost" id="bk-save" type="button">백업 파일 저장</button>
+      <label class="btn ghost" for="bk-file" style="cursor:pointer">백업 파일 불러오기</label>
+      <input id="bk-file" type="file" accept="application/json,.json" hidden>
+      <span class="msg" id="bk-msg" role="status"></span>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="h-fg">
+    <div class="cardhead"><h2 id="h-fg">최근 공포탐욕지수</h2><span class="muted small">CNN은 지난 값을 나중에 고칩니다. 마감 직후 본 값과 다를 수 있습니다.</span></div>
+    <div class="fg" id="fg"><span>—</span></div>
+  </section>
+
+  <footer>가격: Yahoo Finance 일봉 · 공포탐욕지수: CNN(whit3rabbit/fear-greed-data 수집본) · 평일 매일 자동 갱신. 무한매수법 규칙은 라오어 님 원문(<a href="https://cafe.naver.com/infinitebuying/79263" target="_blank" rel="noopener">일반모드</a>, <a href="https://cafe.naver.com/infinitebuying/79264" target="_blank" rel="noopener">소진후 리버스모드</a>)을 참고하세요. 계산은 참고용입니다.</footer>
+</div>
+
+<script src="engine.js"></script>
+<script src="crash-sim.js"></script>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const TK = ['TQQQ', 'SOXL'];
+  const BUY_DAYS = 252;
+  const KEY = 'crash-accum-tracker-v1';
+  const DEF = { start: '2026-11-20', daily: 55, ratio: '7:3', n: 20, principal: 13860, loan: 8942 };
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const fin = (x) => typeof x === 'number' && isFinite(x);
+  const money = (x, d = 0) => !fin(x) ? '—' : (x < 0 ? '-$' : '$') + Math.abs(x).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+  const smoney = (x) => !fin(x) ? '—' : (x >= 0 ? '+' : '') + money(x);
+  const pct = (x, d = 1) => !fin(x) ? '—' : (x >= 0 ? '+' : '') + (x * 100).toFixed(d) + '%';
+  const cls = (x) => !fin(x) ? '' : x > 0 ? 'pos' : x < 0 ? 'neg' : '';
+  const weights = (ratio) => { const [a, b] = String(ratio).split(':').map(Number); const s = (a + b) || 10; return { TQQQ: a / s, SOXL: b / s }; };
+  const MODE = { NORMAL: '일반 모드', REVERSE: '리버스 모드' };
+  const COLOR = { TQQQ: 'var(--s-tqqq)', SOXL: 'var(--s-soxl)' };
+
+  // ---- 저장
+  function load() {
+    try { const d = JSON.parse(localStorage.getItem(KEY) || 'null'); if (d && d.app === 'crash-accum') return d; } catch (e) { /* 비어 있음 */ }
+    return { app: 'crash-accum', version: 1, settings: { ...DEF }, buys: {}, sells: {} };
+  }
+  let DB = load();
+  DB.settings = { ...DEF, ...(DB.settings || {}) }; DB.buys = DB.buys || {}; DB.sells = DB.sells || {};
+  let storageOk = true;
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify(DB)); storageOk = true; }
+    catch (e) { storageOk = false; setStatus('이 브라우저에 저장하지 못했습니다(사생활 보호 모드 등). 백업 파일로 보관하세요.'); }
+  }
+  const S = () => DB.settings;
+
+  // ---- 시장 데이터
+  let bars = {}, fg = [], meta = null, sim = {}, simKey = '';
+  function setStatus(t) { const el = $('status'); el.textContent = t || ''; el.hidden = !t; }
+  function closeOn(t, d) { const b = bars[t] && bars[t].find((x) => x.date === d); return b ? b.close : null; }
+  function lastBar(t) { const b = bars[t]; return b && b.length ? b[b.length - 1] : null; }
+
+  function runSim() {
+    const key = `${S().start}|${S().n}|${(lastBar('TQQQ') || {}).date}`;
+    if (key === simKey) return;
+    simKey = key; sim = {};
+    for (const t of TK) {
+      try { sim[t] = bars[t] ? CrashSim.tickerState(bars[t], t, Number(S().n), S().start) : null; }
+      catch (e) { sim[t] = { error: String(e.message || e) }; }
+    }
+  }
+
+  // ---- 계산 (백테스트와 같은 규칙: 기록한 날마다 예산 × 비율을 현금에 더하고 정수 주를 산다)
+  function compute() {
+    const st0 = S(), w = weights(st0.ratio), daily = Number(st0.daily) || 0;
+    const rows = Object.values(DB.buys).filter((b) => b.date >= st0.start).sort((a, b) => a.date < b.date ? -1 : 1);
+    const per = {};
+    for (const t of TK) {
+      const wt = w[t], sell = DB.sells[t] || null;
+      let days = 0, dep = 0, spent = 0, shares = 0;
+      for (const b of rows) {
+        if (wt <= 0 || (sell && b.date >= sell.date) || days >= BUY_DAYS) break;
+        days += 1; dep += daily * wt;
+        const x = b[t] || {}; const q = Number(x.q) || 0, p = Number(x.p) || 0;
+        shares += q; spent += q * p;
+      }
+      const cash = dep - spent, lb = lastBar(t);
+      const sold = sell ? Math.min(Number(sell.q) || 0, shares) : 0;
+      const proceeds = sell ? sold * (Number(sell.p) || 0) : 0;
+      const left = shares - sold;
+      per[t] = { wt, days, dep, spent, shares, left, cash, sold: !!sell, sell, avg: shares ? spent / shares : null, lb,
+        value: left * (lb ? lb.close : 0) + cash + proceeds };
+    }
+    const dep = TK.reduce((s, t) => s + per[t].dep, 0), value = TK.reduce((s, t) => s + per[t].value, 0);
+    const days = Math.max(...TK.map((t) => per[t].wt > 0 ? per[t].days : 0));
+    return { per, dep, value, profit: value - dep, ret: dep ? value / dep - 1 : null, days, daily, rows };
+  }
+
+  // ---- 그리기
+  function renderMeta(st) {
+    const items = [`시작 ${S().start}`, `하루 $${S().daily}`, `TQQQ:SOXL ${S().ratio}`, `무매 ${S().n}분할`, `적립 ${st.days} / ${BUY_DAYS}일`];
+    $('meta').innerHTML = items.map((s) => `<span class="chip">${esc(s)}</span>`).join('');
+  }
+
+  function renderSignal(st) {
+    const lb = lastBar('TQQQ');
+    $('mkt-upd').textContent = lb ? `종가 기준 ${lb.date}` + (meta && meta.updated_at ? ` · 갱신 ${meta.updated_at}` : '') : '';
+    if (!lb) return;
+    $('sig').innerHTML = TK.map((t) => {
+      const s = sim[t], p = st.per[t], off = p.wt <= 0;
+      const head = (pill) => `<div class="name"><i style="background:${COLOR[t]}"></i>${t}<span class="pill">${pill}</span>${off ? '<span class="muted small">적립 비율 0</span>' : ''}</div>`;
+      if (!s || s.error) return `<div class="tk">${head('계산 불가')}<p class="small muted">${esc(s && s.error || '시작일 이전 가격이 부족합니다.')}</p></div>`;
+      if (s.ended) {
+        return `<div class="tk end${off ? ' off' : ''}">${head('사이클 종료 · 적립분 매도')}
+          <p class="big">${esc(s.exitDate)} ${esc(s.exitHow)} ${money(s.exitPrice, 2)}에 시뮬레이션 사이클이 끝났습니다.</p>
+          <p class="small">${p.sold ? '매도 기록이 있습니다.' : `보유 ${p.left}주를 전량 매도하고 아래 매도 기록에 남기세요.`}</p>
+          <div class="kv"><span>고점(무매 시작)</span><span>${esc(s.peakDate)} · ${money(s.peakClose, 2)}</span><span>끝난 사이클 시작</span><span>${esc(s.cycleStart || '—')}</span></div></div>`;
+      }
+      const gap = fin(s.close) && s.avg ? s.close / s.avg - 1 : null;
+      const lim = s.next && s.next.limitSell && s.next.limitSell[1] > 0 ? s.next.limitSell[0] : null;
+      return `<div class="tk${off ? ' off' : ''}">${head('진행 중')}
+        <div class="kv">
+          <span>상태</span><span>${esc(MODE[s.mode] || s.mode || '—')} · T ${fin(s.T) ? s.T.toFixed(2) : '—'} / ${esc(S().n)}</span>
+          <span>시뮬 평단</span><span>${money(s.avg, 2)}</span>
+          <span>종가 (${esc(s.simDate || '')})</span><span>${money(s.close, 2)} <span class="${cls(gap)}">${pct(gap)}</span></span>
+          ${lim != null ? `<span>다음 거래일 지정가</span><span>${money(lim, 2)} 체결 시 종료</span>` : ''}
+          <span>고점(무매 시작)</span><span>${esc(s.peakDate)} · ${money(s.peakClose, 2)}</span>
+          <span>현재 사이클 시작</span><span>${esc(s.cycleStart || '—')}</span>
+        </div></div>`;
+    }).join('');
+  }
+
+  function renderSummary(st) {
+    const prin = Number(S().principal) || 0, loan = Number(S().loan) || 0;
+    const over = prin > 0 && st.dep > prin, lret = loan ? st.profit / loan : null;
+    const tiles = [
+      ['투입금' + (over ? ' ▲' : ''), money(st.dep), (over ? `원금 ${money(prin)}보다 ${money(st.dep - prin)} 초과 · ` : '') + `원금 대비 ${prin ? (st.dep / prin * 100).toFixed(0) : '—'}%`, over ? 'over-t' : ''],
+      ['평가금', money(st.value), `미사용 현금 ${money(TK.reduce((s, t) => s + st.per[t].cash, 0), 2)}`, ''],
+      ['수익금', `<span class="${cls(st.profit)}">${smoney(st.profit)}</span>`, '', ''],
+      ['수익률 (투입금 대비)', `<span class="${cls(st.ret)}">${pct(st.ret)}</span><span class="sub">대출比 ${pct(lret)}</span>`, `대출금 ${money(loan)} 기준`, ''],
+      ...TK.filter((t) => st.per[t].wt > 0).map((t) => { const p = st.per[t];
+        return [`${t} 보유`, `${p.left.toLocaleString('en-US')}주`, `평단 ${money(p.avg, 2)} · 종가 ${p.lb ? money(p.lb.close, 2) : '—'}${p.sold ? ' · 매도함' : ''}`, '']; }),
+    ];
+    $('sum').innerHTML = tiles.map(([k, v, s, c]) => `<div class="stat"><span class="k ${c}">${esc(k)}</span><span class="v ${c}">${v}</span>${s ? `<span class="s ${c}">${esc(s)}</span>` : ''}</div>`).join('');
+  }
+
+  function nextDate(st) {
+    const done = new Set(st.rows.map((b) => b.date));
+    const known = (bars.TQQQ || []).map((b) => b.date).filter((d) => d >= S().start);
+    const miss = known.find((d) => !done.has(d));
+    if (miss) return miss;
+    const base = st.rows.length ? st.rows[st.rows.length - 1].date : (known.length ? known[known.length - 1] : null);
+    if (!base) return S().start;
+    const d = new Date(base + 'T12:00:00Z');
+    do { d.setUTCDate(d.getUTCDate() + 1); } while (d.getUTCDay() === 0 || d.getUTCDay() === 6);
+    return d.toISOString().slice(0, 10);
+  }
+
+  function suggest(st, date) {
+    const out = {};
+    for (const t of TK) {
+      const p = st.per[t], s = sim[t];
+      const stopped = p.wt <= 0 || p.sold || p.days >= BUY_DAYS || !!(s && s.ended && s.exitDate <= date);
+      const exact = closeOn(t, date), price = exact ?? (p.lb ? p.lb.close : null);
+      const budget = stopped ? 0 : p.cash + st.daily * p.wt;
+      out[t] = { stopped, price, exact: exact != null, budget, q: !stopped && price ? Math.floor(budget / price + 1e-9) : 0 };
+    }
+    return out;
+  }
+
+  let formDirty = false;
+  function fillBuy(st, date) {
+    $('b-date').value = date;
+    const sg = suggest(st, date), ex = DB.buys[date];
+    $('b-grps').innerHTML = TK.map((t) => {
+      const s = sg[t], e = ex && ex[t];
+      const q = e ? e.q : s.q, p = e ? e.p : (s.price != null ? s.price : '');
+      const dis = s.stopped && !e ? 'disabled' : '';
+      const hint = s.stopped ? '적립 안 함' : `예산 ${money(s.budget, 2)} · ${s.exact ? '그날 종가' : '최근 종가로 추정'} 기준 ${s.q}주`;
+      return `<div class="grp"><span class="t"><i style="background:${COLOR[t]}"></i>${t}</span>
+        <div class="row"><div class="fld"><label for="b-q-${t}">주 수</label><input id="b-q-${t}" type="number" min="0" step="1" inputmode="numeric" value="${esc(q)}" ${dis}></div>
+        <div class="fld"><label for="b-p-${t}">체결가 ($)</label><input id="b-p-${t}" type="number" min="0" step="0.01" inputmode="decimal" value="${esc(p)}" ${dis}></div></div>
+        <span class="muted small">${esc(hint)}</span></div>`;
+    }).join('');
+    $('b-memo').value = ex && ex.memo ? ex.memo : '';
+    $('buy-hint').textContent = ex ? '이미 기록된 날짜입니다. 저장하면 고쳐집니다.' : (closeOn('TQQQ', date) != null ? '그날 종가를 채워 두었습니다. 실제 체결과 다르면 고치세요.' : '종가가 아직 없어 최근 종가로 주 수를 추정했습니다.');
+  }
+
+  let armed = null;
+  function renderList() {
+    const rows = Object.values(DB.buys).sort((a, b) => a.date < b.date ? 1 : -1);
+    if (!rows.length) { $('list').innerHTML = '<p class="empty">아직 기록이 없습니다. 위에서 첫 매수일을 저장하면 여기에 쌓입니다.</p>'; $('list-sum').textContent = ''; return; }
+    $('list-sum').textContent = `${rows.length}일 기록`;
+    const cell = (x) => x && Number(x.q) ? `${Number(x.q)}주 @ ${money(Number(x.p), 2)}` : '—';
+    $('list').innerHTML = `<table><thead><tr><th class="l">날짜</th><th>TQQQ</th><th>SOXL</th><th>매수액</th><th class="l">메모</th><th></th></tr></thead><tbody>` +
+      rows.map((b) => {
+        const amt = TK.reduce((s, t) => s + (Number(b[t] && b[t].q) || 0) * (Number(b[t] && b[t].p) || 0), 0);
+        const before = b.date < S().start;
+        return `<tr${before ? ' class="muted"' : ''}><td class="l">${esc(b.date)}${before ? ' (시작 전)' : ''}</td><td>${cell(b.TQQQ)}</td><td>${cell(b.SOXL)}</td><td>${money(amt, 2)}</td><td class="l">${esc(b.memo || '')}</td>
+          <td><button type="button" class="link" data-edit="${esc(b.date)}">고치기</button><button type="button" class="link${armed === b.date ? ' really' : ''}" data-del="${esc(b.date)}">${armed === b.date ? '정말 삭제' : '삭제'}</button></td></tr>`;
+      }).join('') + '</tbody></table>';
+  }
+
+  function renderSells() {
+    const ks = TK.filter((t) => DB.sells[t]);
+    $('sells').innerHTML = ks.length ? `<div class="tablewrap"><table><thead><tr><th class="l">종목</th><th class="l">매도일</th><th>주 수</th><th>매도가</th><th>매도액</th><th></th></tr></thead><tbody>` +
+      ks.map((t) => { const s = DB.sells[t]; return `<tr><td class="l">${t}</td><td class="l">${esc(s.date)}</td><td>${Number(s.q)}</td><td>${money(Number(s.p), 2)}</td><td>${money(Number(s.q) * Number(s.p), 2)}</td><td><button type="button" class="link${armed === 'sell-' + t ? ' really' : ''}" data-delsell="${t}">${armed === 'sell-' + t ? '정말 삭제' : '삭제'}</button></td></tr>`; }).join('') +
+      '</tbody></table></div>' : '';
+  }
+
+  function renderFg() {
+    $('fg').innerHTML = fg.length ? fg.slice(-12).map(([d, v]) => `<span class="${v < 10 ? 'low' : ''}">${esc(d.slice(5))} · ${Number(v).toFixed(1)}</span>`).join('') : '<span>—</span>';
+  }
+
+  function renderSettings() {
+    $('c-start').value = S().start; $('c-daily').value = S().daily; $('c-ratio').value = S().ratio;
+    $('c-n').value = String(S().n); $('c-prin').value = S().principal; $('c-loan').value = S().loan;
+  }
+
+  function prefillSell(st) {
+    const t = $('s-tk').value, s = sim[t];
+    $('s-q').value = st.per[t].left || '';
+    if (s && s.ended) { $('s-date').value = s.exitDate; $('s-p').value = s.exitPrice; }
+  }
+
+  function renderAll() {
+    runSim();
+    const st = compute();
+    renderMeta(st); renderSignal(st); renderSummary(st); renderList(); renderSells(); renderFg();
+    if (!formDirty) fillBuy(st, nextDate(st));
+    if (!$('s-date').value) prefillSell(st);
+  }
+
+  // ---- 입력
+  $('b-date').addEventListener('change', () => { formDirty = true; if ($('b-date').value) fillBuy(compute(), $('b-date').value); });
+  $('b-grps').addEventListener('input', () => { formDirty = true; });
+  $('b-memo').addEventListener('input', () => { formDirty = true; });
+  $('f-buy').addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    const date = $('b-date').value, msg = $('b-msg');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { msg.className = 'msg err'; msg.textContent = '날짜를 고르세요.'; return; }
+    const body = { date, memo: $('b-memo').value.trim().slice(0, 200) };
+    for (const t of TK) {
+      const qi = $('b-q-' + t), pi = $('b-p-' + t);
+      const q = qi.disabled ? 0 : Math.max(0, Math.floor(Number(qi.value) || 0));
+      const p = pi.disabled ? 0 : Math.max(0, Number(pi.value) || 0);
+      if (q > 0 && !(p > 0)) { msg.className = 'msg err'; msg.textContent = `${t} 체결가를 넣으세요.`; return; }
+      body[t] = { q, p: Math.round(p * 10000) / 10000 };
+    }
+    DB.buys[date] = body; save(); formDirty = false;
+    msg.className = 'msg'; msg.textContent = `${date} 저장했습니다.`;
+    renderAll();
+  });
+  $('list').addEventListener('click', (ev) => {
+    const ed = ev.target.closest('[data-edit]'), del = ev.target.closest('[data-del]');
+    if (ed) { formDirty = true; fillBuy(compute(), ed.dataset.edit); $('b-date').scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
+    if (del) {
+      const d = del.dataset.del;
+      if (armed !== d) { armed = d; renderList(); return; }
+      armed = null; delete DB.buys[d]; save(); renderAll();
+    }
+  });
+  $('s-tk').addEventListener('change', () => prefillSell(compute()));
+  $('f-sell').addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    const t = $('s-tk').value, date = $('s-date').value, q = Math.floor(Number($('s-q').value) || 0), p = Number($('s-p').value) || 0, msg = $('s-msg');
+    if (!date || !(p > 0)) { msg.className = 'msg err'; msg.textContent = '매도일과 매도가를 넣으세요.'; return; }
+    DB.sells[t] = { date, q, p }; save();
+    msg.className = 'msg'; msg.textContent = `${t} 매도를 저장했습니다.`; renderAll();
+  });
+  $('sells').addEventListener('click', (ev) => {
+    const b = ev.target.closest('[data-delsell]'); if (!b) return;
+    const t = b.dataset.delsell;
+    if (armed !== 'sell-' + t) { armed = 'sell-' + t; renderSells(); return; }
+    armed = null; delete DB.sells[t]; save(); renderAll();
+  });
+  $('f-set').addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    const body = { start: $('c-start').value, daily: Number($('c-daily').value), ratio: $('c-ratio').value, n: Number($('c-n').value),
+      principal: Number($('c-prin').value), loan: Number($('c-loan').value) };
+    const msg = $('c-msg');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(body.start) || !(body.daily > 0)) { msg.className = 'msg err'; msg.textContent = '시작일과 하루 예산을 확인하세요.'; return; }
+    DB.settings = body; save(); formDirty = false;
+    msg.className = 'msg'; msg.textContent = '저장했습니다. 다시 계산했습니다.'; renderAll();
+  });
+
+  // ---- 백업
+  $('bk-save').addEventListener('click', () => {
+    const blob = new Blob([JSON.stringify({ ...DB, exportedAt: new Date().toISOString() }, null, 1)], { type: 'application/json' });
+    const a = document.createElement('a'); const d = new Date();
+    a.href = URL.createObjectURL(blob);
+    a.download = `crash-accum-${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}.json`;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    $('bk-msg').className = 'msg'; $('bk-msg').textContent = '백업 파일을 저장했습니다.';
+  });
+  $('bk-file').addEventListener('change', async () => {
+    const f = $('bk-file').files[0]; if (!f) return;
+    const msg = $('bk-msg');
+    try {
+      const d = JSON.parse(await f.text());
+      if (!d || d.app !== 'crash-accum' || typeof d.buys !== 'object') throw new Error('형식');
+      DB = { app: 'crash-accum', version: 1, settings: { ...DEF, ...(d.settings || {}) }, buys: d.buys || {}, sells: d.sells || {} };
+      save(); formDirty = false; renderSettings(); renderAll();
+      msg.className = 'msg'; msg.textContent = `불러왔습니다. 매수 ${Object.keys(DB.buys).length}일.`;
+    } catch (e) { msg.className = 'msg err'; msg.textContent = '폭락장 적립 기록 백업 파일이 아닙니다.'; }
+    $('bk-file').value = '';
+  });
+
+  // ---- 시작
+  renderSettings();
+  renderList(); renderSells();
+  const get = (u, kind) => fetch(u, { cache: 'no-cache' }).then((r) => { if (!r.ok) throw new Error(u); return kind === 'json' ? r.json() : r.text(); });
+  Promise.all([get('prices/TQQQ.csv'), get('prices/SOXL.csv'), get('prices/fg.json', 'json'), get('prices/meta.json', 'json').catch(() => null)])
+    .then(([a, b, f, m]) => {
+      bars = { TQQQ: MubaeEngine.parseCSV(a), SOXL: MubaeEngine.parseCSV(b) }; fg = f || []; meta = m;
+      if (m && m.failed && m.failed.length) setStatus(`최근 갱신에서 ${m.failed.join(', ')} 데이터를 받지 못해 이전 값을 씁니다.`);
+      renderAll();
+    })
+    .catch(() => { setStatus('가격 데이터를 불러오지 못했습니다. 잠시 뒤 새로고침하세요.'); renderAll(); });
+})();
+</script>
+</body>
+</html>
