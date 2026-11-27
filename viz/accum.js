@@ -4,7 +4,8 @@
 (function (root) {
   'use strict';
   const BUY_DAYS = 252, HOLD = 504, TICKERS = ['TQQQ', 'SOXL'];
-  const RATIOS = [[1.0, '10:0'], [0.7, '7:3'], [0.6, '6:4'], [0.5, '5:5'], [0.0, '0:10']];
+  // TQQQ:SOXL 10:0 ~ 0:10, 1 단위 (backtest.py RATIOS 와 같은 순서·값)
+  const RATIOS = Array.from({ length: 11 }, (_, i) => [(10 - i) / 10, `${10 - i}:${i}`]);
   const r2 = (x) => Math.round(x * 100) / 100, r6 = (x) => Math.round(x * 1e6) / 1e6;
   const median = (a) => { if (!a.length) return null; const s = a.slice().sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
   const firstIdx = (bars, d) => { let lo = 0, hi = bars.length; while (lo < hi) { const m = (lo + hi) >> 1; if (bars[m].date < d) lo = m + 1; else hi = m; } return lo; };
