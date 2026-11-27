@@ -49,6 +49,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 .pick { font: inherit; font-size: 13px; color: var(--ink); background: var(--chip); border: 0; border-radius: 8px; padding: 5px 8px; font-variant-numeric: tabular-nums; cursor: pointer; }
 .pick:disabled { opacity: .6; cursor: progress; }
 .pick.budget { width: 7ch; text-align: center; background: var(--panel); padding: 4px 6px; cursor: text; -moz-appearance: textfield; }
+.pick.prin { width: 10ch; background: var(--chip); }
 .pick.budget::-webkit-inner-spin-button, .pick.budget::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 .ctl > label, .ctl > span { font-size: 12px; color: var(--muted); font-weight: 600; letter-spacing: .02em; }
 .seg { display: inline-flex; background: var(--chip); border-radius: 8px; padding: 2px; gap: 2px; }
@@ -141,6 +142,7 @@ td.ref, th.ref { color: var(--muted); }
     <div class="ctl"><label for="c-budget">하루 예산 $</label>
       <div class="seg"><button type="button" id="b-dn" aria-label="하루 예산 10달러 줄이기">−</button><input id="c-budget" class="pick budget" type="number" min="10" step="10" inputmode="numeric"><button type="button" id="b-up" aria-label="하루 예산 10달러 늘리기">+</button></div>
     </div>
+    <div class="ctl"><label for="c-prin">원금 $</label><input id="c-prin" class="pick budget prin" type="number" min="0" step="1" inputmode="numeric" placeholder="입력" title="투입금이 이 금액을 넘는 에피소드를 ▲로 표시합니다. 비우면 표시하지 않습니다."></div>
   </div>
 
   <section class="card" aria-labelledby="h-sum">
@@ -154,7 +156,7 @@ td.ref, th.ref { color: var(--muted); }
       <h2 id="h-cmp">에피소드별 결과</h2>
       <div class="ctl"><div class="seg" id="c-metric"></div></div>
     </div>
-    <div class="legend"><span><i class="sw box" style="background:var(--s-strat)"></i>무매 사이클 종료 시 매도</span><span><i class="sw box" style="background:var(--s-ref)"></i>504일 보유(비교)</span><span><i class="sw box" style="background:var(--s-over)"></i>▲ 투입금이 원금 $13,860 초과</span></div>
+    <div class="legend"><span><i class="sw box" style="background:var(--s-strat)"></i>무매 사이클 종료 시 매도</span><span><i class="sw box" style="background:var(--s-ref)"></i>504일 보유(비교)</span><span id="lg-over"></span></div>
     <div class="chart" id="ch-cmp"></div>
     <p class="note">막대를 누르면 아래에 그 에피소드를 엽니다. 점선 테두리는 이전 분류의 '경계' 에피소드(최저 지수 9 이상, 10 미만 3일 이하)로 요약 통계에서 뺐습니다. 504일 막대가 없는 곳은 아직 504거래일이 지나지 않은 에피소드입니다.</p>
   </section>
@@ -194,7 +196,7 @@ td.ref, th.ref { color: var(--muted); }
   const $ = (id) => document.getElementById(id);
   const RATIOS = ['10:0', '7:3', '6:4', '5:5', '0:10'];
   const NS = ['20', '40'];
-  const S = { n: '20', ratio: '7:3', metric: 'profit', ep: null, budget: 50 };
+  const S = { n: '20', ratio: '7:3', metric: 'profit', ep: null, budget: 50, principal: null };
   try { const s = JSON.parse(localStorage.getItem('crash-accum-view') || '{}'); Object.assign(S, s); } catch (e) {}
   let D = null;
 
@@ -203,10 +205,10 @@ td.ref, th.ref { color: var(--muted); }
   const money = (x) => x == null || isNaN(x) ? '—' : (x < 0 ? '-$' : '$') + Math.abs(Math.round(x)).toLocaleString('en-US');
   const smoney = (x) => x == null || isNaN(x) ? '—' : (x >= 0 ? '+' : '') + money(x);
   const cls = (x) => x == null ? '' : x > 0 ? 'pos' : x < 0 ? 'neg' : '';
-  const PRINCIPAL = 13860; // 원금(USD) = 하루 $55 × 252일
-  const isOver = (r) => r && r.deposited > PRINCIPAL; // 매도까지 투입금이 원금을 넘은 에피소드
+  // 원금(USD): 사용자가 입력. 비어 있으면 원금 초과 표시 안 함
+  const isOver = (r) => !!(r && S.principal > 0 && r.deposited > S.principal); // 매도까지 투입금이 원금을 넘은 에피소드
   const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
-  const save = () => { try { localStorage.setItem('crash-accum-view', JSON.stringify({ n: S.n, ratio: S.ratio, metric: S.metric, ep: S.ep, budget: S.budget })); } catch (e) {} };
+  const save = () => { try { localStorage.setItem('crash-accum-view', JSON.stringify({ n: S.n, ratio: S.ratio, metric: S.metric, ep: S.ep, budget: S.budget, principal: S.principal })); } catch (e) {} };
 
   function seg(el, items, key, fmt) {
     el.innerHTML = '';
@@ -390,7 +392,10 @@ td.ref, th.ref { color: var(--muted); }
   }
 
   const rowsFor = () => D.rows.filter((r) => String(r.n) === S.n && r.ratio === S.ratio);
-  function renderCmp() { cmpChart($('ch-cmp'), rowsFor()); }
+  function renderCmp() {
+    $('lg-over').innerHTML = S.principal > 0 ? `<i class="sw box" style="background:var(--s-over)"></i>▲ 투입금이 원금 ${money(S.principal)} 초과` : '<span class="muted">위에 원금을 넣으면 투입금이 원금을 넘는 에피소드를 ▲로 표시합니다</span>';
+    cmpChart($('ch-cmp'), rowsFor());
+  }
 
   function renderEp() {
     const ep = D.episodes.find((e) => e.start === S.ep) || D.episodes[0];
@@ -410,7 +415,7 @@ td.ref, th.ref { color: var(--muted); }
     const ex = ep.exits[S.n];
     const sells = ['TQQQ', 'SOXL'].filter((t) => row[`${t}_sell_date`]).map((t) => `${t} ${row[t + '_sell_date']}`);
     $('ep-stats').innerHTML = [
-      ['투입금', money(row.deposited) + (isOver(row) ? ' ▲' : ''), (isOver(row) ? `원금 $13,860보다 ${money(row.deposited - PRINCIPAL)} 초과 · ` : '') + `TQQQ ${row.TQQQ_buy_days || 0}일 · SOXL ${row.SOXL_buy_days || 0}일 적립`, isOver(row) ? 'over-t' : ''],
+      ['투입금', money(row.deposited) + (isOver(row) ? ' ▲' : ''), (isOver(row) ? `원금 ${money(S.principal)}보다 ${money(row.deposited - S.principal)} 초과 · ` : '') + `TQQQ ${row.TQQQ_buy_days || 0}일 · SOXL ${row.SOXL_buy_days || 0}일 적립`, isOver(row) ? 'over-t' : ''],
       ['최종 금액', money(row.final), row.all_sold ? '전량 매도 완료' : '아직 보유 중(마지막 종가 평가)', ''],
       ['수익률 · 수익금', pct(row.ret), smoney(row.profit), cls(row.ret)],
       ['비교: 504일 보유', row.fixed504_full ? pct(row.fixed504_ret) : '미도래', row.fixed504_full ? smoney(row.fixed504_profit) : '504거래일이 아직 안 지남', cls(row.fixed504_full ? row.fixed504_ret : null)],
@@ -482,6 +487,12 @@ td.ref, th.ref { color: var(--muted); }
     inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') apply(inp.value); });
     $('b-dn').addEventListener('click', () => apply(S.budget - 10));
     $('b-up').addEventListener('click', () => apply(S.budget + 10));
+    // 원금: 비우면 원금 초과 표시를 하지 않는다
+    const pin = $('c-prin');
+    pin.value = S.principal ? String(S.principal) : '';
+    const applyP = () => { const v = Math.round(Number(pin.value) || 0); S.principal = v > 0 ? v : null; pin.value = S.principal ? String(S.principal) : ''; save(); renderAll(); };
+    pin.addEventListener('change', applyP);
+    pin.addEventListener('keydown', (e) => { if (e.key === 'Enter') applyP(); });
   }
 
   const getText = (u) => fetch(u).then((r) => { if (!r.ok) throw new Error(`${u} ${r.status}`); return r.text(); });
