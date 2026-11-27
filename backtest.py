@@ -216,8 +216,9 @@ def run_accum(bars_by_t, start, w, exits):
             "all_sold": all(o["sold"] for o in out.values()), "path": combined}
 
 
-def run_fixed(bars_by_t, start, w, hold=504):
-    """비교용: 이전 방식(252거래일 적립, 504거래일째 평가, 매도 없음). 504일이 안 차면 마지막 날 평가."""
+def run_fixed(bars_by_t, start, w, hold=504, cap=None):
+    """비교용: 이전 방식(252거래일 적립, 504거래일째 평가, 매도 없음). 504일이 안 차면 마지막 날 평가.
+    cap(원금)이 있으면 종목별로 원금 x 비중까지만 넣는다(마지막 날은 남은 만큼만). 사이트의 원금 입력과 같음."""
     weight = {"TQQQ": w, "SOXL": 1.0 - w}
     dep = fin = 0.0
     full = True
@@ -227,14 +228,17 @@ def run_fixed(bars_by_t, start, w, hold=504):
         bars = bars_by_t[t]
         idx = [i for i, b in enumerate(bars) if b.date >= start][:hold]
         full = full and len(idx) == hold
-        shares, cash = 0, 0.0
+        cap_t = cap * weight[t] if cap else math.inf
+        shares, cash, dep_t = 0, 0.0, 0.0
         for k, i in enumerate(idx, start=1):
             b = bars[i]
             if k > 1 and b.split != 1.0 and shares:
                 shares = int(math.floor(shares * b.split + 1e-9))
-            if k <= BUY_DAYS:
-                cash += DAILY_USD * weight[t]
-                dep += DAILY_USD * weight[t]
+            add = min(DAILY_USD * weight[t], cap_t - dep_t)
+            if k <= BUY_DAYS and add > 1e-9:
+                cash += add
+                dep += add
+                dep_t += add
                 q = math.floor(cash / b.close + 1e-9) if b.close > 0 else 0
                 if q > 0:
                     cash -= q * b.close

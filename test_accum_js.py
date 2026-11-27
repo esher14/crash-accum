@@ -1,6 +1,6 @@
 """백테스트 사이트의 하루 예산별 계산(viz/accum.js)이 backtest.py와 같은지 검증.
 Microsoft Edge 헤드리스로 JS를 실행한다.  실행: python test_accum_js.py
-비교: 하루 예산 10·20·30·50·70·100·250·1000·12340 달러에서 모든 에피소드 × 20·40분할 × 다섯 비율의 결과와 비율별 요약, 적립 경로.
+비교: 하루 예산 여러 개(원금 없음·있음)에서 모든 에피소드 × 20·40분할 × 다섯 비율의 결과와 비율별 요약, 적립 경로.
 Python 쪽은 backtest.py 의 run_accum · run_fixed 와 main() 의 요약 계산을 그대로 쓴다.
 """
 import html
@@ -16,10 +16,12 @@ import backtest as bt
 
 EDGE = r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
 HERE = Path(__file__).resolve().parent
-BUDGETS = [10, 20, 30, 50, 70, 100, 250, 1000, 12340]
+# (하루 예산, 원금). 원금이 있으면 504일 보유 비교를 원금까지만 매수
+BUDGETS = [(10, None), (20, None), (30, None), (50, None), (70, None), (100, None), (250, None), (1000, None), (12340, None),
+           (50, 13860), (60, 13860), (100, 13860), (150, 13860), (100, 5000), (1000, 7777)]
 
 
-def py_result(viz, bars, daily):
+def py_result(viz, bars, daily, cap=None):
     bt.DAILY_USD = float(daily)
     rows, paths = [], {}
     for e in viz["episodes"]:
@@ -33,12 +35,12 @@ def py_result(viz, bars, daily):
             for w, lab in bt.RATIOS:
                 r = bt.run_accum(bars, e["start"], w, exits)
                 paths[(e["start"], n, lab)] = [[pos[d], round(v, 2), round(dp, 2)] for d, v, dp in r["path"]]
-                fx = bt.run_fixed(bars, e["start"], w)
+                fx = bt.run_fixed(bars, e["start"], w, cap=cap)
                 row = {"episode": e["start"], "kind": e["kind"], "n": int(n), "ratio": lab,
                        "deposited": round(r["deposited"], 2), "final": round(r["final"], 2),
                        "ret": None if r["ret"] is None else round(r["ret"], 6), "all_sold": r["all_sold"],
                        "profit": round(r["final"] - r["deposited"], 2),
-                       "fixed504_profit": round(fx["final"] - fx["deposited"], 2),
+                       "fixed504_deposited": round(fx["deposited"], 2), "fixed504_profit": round(fx["final"] - fx["deposited"], 2),
                        "fixed504_ret": round(fx["final"] / fx["deposited"] - 1, 6), "fixed504_full": fx["full"]}
                 for t in bt.TICKERS:
                     p = r["per"].get(t)
@@ -87,7 +89,7 @@ const CSV = {json.dumps(csv)}, VIZ = {json.dumps(viz, ensure_ascii=False)}, BUDG
 const B = {{}}; for (const t in CSV) B[t] = MubaeEngine.parseCSV(CSV[t]).filter((b) => b.date <= VIZ.last_dates[t]);
 try {{
   const t0 = performance.now();
-  const res = BUDGETS.map((b) => CrashAccum.compute(VIZ, B, b));
+  const res = BUDGETS.map(([b, c]) => CrashAccum.compute(VIZ, B, b, c));
   document.getElementById('out').textContent = JSON.stringify({{ ms: (performance.now() - t0) / BUDGETS.length, res }});
 }} catch (e) {{ document.getElementById('out').textContent = 'ERROR ' + e.stack; }}
 </script>"""
@@ -104,7 +106,7 @@ try {{
     js = json.loads(txt)
     fails = checks = 0
     for b, jr in zip(BUDGETS, js["res"]):
-        rows, summ, paths = py_result(viz, bars, b)
+        rows, summ, paths = py_result(viz, bars, *b)
         for a, c in zip(rows, jr["rows"]):
             for k, v in a.items():
                 checks += 1

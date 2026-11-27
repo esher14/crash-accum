@@ -51,19 +51,22 @@
   }
 
   // 비교용 504일 보유(252거래일 적립, 504거래일째 평가, 매도 없음). 504일이 안 차면 마지막 날 평가.
-  function runFixed(barsByT, start, w, daily) {
+  // cap(원금)이 있으면 종목별로 원금 × 비중까지만 넣는다(마지막 날은 남은 만큼만).
+  function runFixed(barsByT, start, w, daily, cap) {
     const weight = weightsOf(w);
     let dep = 0, fin = 0, full = true;
     for (const t of TICKERS) {
       if (weight[t] <= 0) continue;
       const bars = barsByT[t], i0 = firstIdx(bars, start), i1 = Math.min(bars.length, i0 + HOLD);
       full = full && i1 - i0 === HOLD;
-      let shares = 0, cash = 0;
+      const capT = cap > 0 ? cap * weight[t] : Infinity;
+      let shares = 0, cash = 0, depT = 0;
       for (let i = i0, k = 1; i < i1; i++, k++) {
         const b = bars[i];
         if (k > 1 && b.split !== 1 && shares) shares = Math.floor(shares * b.split + 1e-9);
-        if (k <= BUY_DAYS) {
-          cash += daily * weight[t]; dep += daily * weight[t];
+        const add = Math.min(daily * weight[t], capT - depT);
+        if (k <= BUY_DAYS && add > 1e-9) {
+          cash += add; dep += add; depT += add;
           const q = b.close > 0 ? Math.floor(cash / b.close + 1e-9) : 0;
           if (q > 0) { cash -= q * b.close; shares += q; }
         }
@@ -74,7 +77,7 @@
   }
 
   // viz.json(episodes, exits)과 가격으로 예산 하나의 rows · summary · 에피소드별 경로를 만든다
-  function compute(viz, barsByT, daily) {
+  function compute(viz, barsByT, daily, cap) {
     const rows = [], paths = {};
     for (const e of viz.episodes) {
       const pos = new Map(e.dates.map((d, i) => [d, i]));
@@ -89,7 +92,7 @@
         for (const [w, lab] of RATIOS) {
           const r = runAccum(barsByT, e.start, w, exits, daily);
           paths[e.start][n][lab] = r.path.filter((p) => pos.has(p[0])).map(([d, v, dp]) => [pos.get(d), r2(v), r2(dp)]);
-          const fx = runFixed(barsByT, e.start, w, daily);
+          const fx = runFixed(barsByT, e.start, w, daily, cap);
           const row = { episode: e.start, kind: e.kind, name: e.name, min_fg: e.min_fg, days_below: e.days_below, n: Number(n), ratio: lab,
             deposited: r2(r.deposited), final: r2(r.final), ret: r.ret == null ? null : r6(r.ret), all_sold: r.allSold,
             profit: r2(r.final - r.deposited),
@@ -125,7 +128,7 @@
         median_days: median(days), max_days: days.length ? Math.max(...days) : null,
         worst_low: lows.length ? Math.min(...lows) : null });
     }
-    return { daily, rows, summary, paths };
+    return { daily, cap: cap > 0 ? cap : null, rows, summary, paths };
   }
 
   root.CrashAccum = { compute, runAccum, runFixed };
