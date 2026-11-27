@@ -41,6 +41,12 @@ p { margin: 0; }
 .muted { color: var(--muted); }
 .lead { display: flex; flex-direction: column; gap: 8px; }
 .intro { font-size: 14px; max-width: 78ch; }
+.more summary { cursor: pointer; font-size: 13px; color: var(--accent); font-weight: 600; width: fit-content; list-style: none; }
+.more summary::-webkit-details-marker { display: none; }
+.more summary::before { content: "▸ "; }
+.more[open] summary::before { content: "▾ "; }
+.more[open] summary { margin-bottom: 6px; }
+.more summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
 .rules { margin: 0; padding-left: 18px; color: var(--muted); font-size: 13px; max-width: 78ch; display: flex; flex-direction: column; gap: 2px; }
 .num { font-variant-numeric: tabular-nums; }
 
@@ -133,12 +139,18 @@ td.ref, th.ref { color: var(--muted); }
   <header class="lead">
     <h1>폭락장 적립 백테스트</h1>
     <p class="intro">폭락장에서 TQQQ·SOXL을 조금씩 모아 두었다가, 반등으로 무한매수법(이하 무매) 사이클이 끝날 때 한꺼번에 파는 전략을 과거 데이터로 시험합니다. <b>CNN 공포탐욕지수가 10 미만으로 떨어지면 적립을 시작</b>하고, <b>무매 사이클이 끝나면 적립분을 전량 매도</b>합니다. 매도가 오면 적립 기간이 남아 있어도 거기서 끝나므로, 실제 투입금은 예산보다 적은 경우가 많습니다.</p>
-    <ul class="rules">
-      <li><b>적립:</b> 지수가 10 미만인 첫날부터 매일 하루 <b id="r-daily">$55</b>를 비율대로 나눠 그날 종가로 정수 주를 사고, 남은 현금은 다음 날로 넘깁니다. 최대 252거래일까지이며, 매도한 종목은 적립을 멈춥니다. 직전 10 미만 날에서 45일이 지나 다시 10 미만이면 새 에피소드입니다.</li>
-      <li><b>매도일 판정:</b> 폭락 전 전고점(직전 252거래일 최고 종가일) 이전 500거래일 안의 여러 날(2거래일 간격, 약 250개)에 같은 종목 무매를 시작한 경우를 모두 시뮬레이션합니다. 에피소드 시작 뒤 그중 <b>절반 넘게 사이클이 끝난 첫날</b> 종가에 그 종목 적립분을 전량 매도합니다. 이 시뮬레이션의 무매 원금은 <b>$20,000 고정</b>이며, 하루 예산이나 적립 원금과는 관계없이 사이클이 언제 끝나는지 보는 데만 씁니다.</li>
-      <li><b>비교:</b> 504거래일 보유는 매도 없이 252거래일 적립한 뒤 504거래일째에 평가한 결과입니다. 원금을 넣으면 원금까지만 매수하고, 수익률은 그 투입금 대비입니다.</li>
-      <li>수수료·세금·배당·환율 제외, 금액은 USD.</li>
-    </ul>
+    <details class="more">
+      <summary>규칙 자세히</summary>
+      <ul class="rules">
+        <li><b>에피소드:</b> 공포탐욕지수가 10 미만인 첫날이 시작일입니다. 직전 10 미만 날에서 45일이 지나 다시 10 미만이면 새 에피소드입니다.</li>
+        <li><b>적립:</b> 시작일부터 매일 하루 <b id="r-daily">$55</b>를 비율대로 나눠 그날 종가로 정수 주를 사고, 남은 현금은 다음 날로 넘깁니다. 최대 252거래일까지입니다. 매도일에는 그 종목을 사지 않고, 매도한 뒤에는 그 종목 적립을 멈춥니다. 다른 종목은 자기 매도일까지 계속 적립합니다.</li>
+        <li><b>매도일 판정:</b> 폭락 전 전고점(시작일 직전 252거래일 중 최고 종가일) 이전 500거래일 안의 여러 날(2거래일 간격, 약 250개)에 같은 종목 무매를 시작한 경우를 모두 시뮬레이션합니다. 시작일 뒤 그중 <b>절반 넘게 사이클이 끝난 첫날</b> 종가에 그 종목 적립분을 전량 매도합니다. 종목마다 따로 판정합니다.</li>
+        <li><b>무매 시뮬레이션 설정:</b> 무한매수법 V4 일반모드·소진후 리버스모드, 20·40분할, 목표수익률 TQQQ 15% · SOXL 20%, 수수료 0. 원금은 <b>$20,000 고정</b>이며, 하루 예산이나 적립 원금과는 관계없이 사이클이 언제 끝나는지 보는 데만 씁니다.</li>
+        <li><b>아직 매도 전인 경우:</b> 시작일 뒤 600거래일 안에 절반을 넘지 못했거나 데이터 마지막 날까지 매도가 없으면, 마지막 종가로 평가하고 '보유 중'으로 표시합니다. 비율별 요약은 매도까지 끝난 에피소드만 셉니다.</li>
+        <li><b>비교:</b> 504거래일 보유는 매도 없이 252거래일 적립한 뒤 504거래일째에 평가한 결과입니다. 원금을 넣으면 원금까지만 매수하고, 수익률은 그 투입금 대비입니다.</li>
+        <li>주식 분할은 보유 수량에 반영합니다. 수수료·세금·배당·환율 제외, 금액은 USD.</li>
+      </ul>
+    </details>
   </header>
 
   <div class="bar" role="toolbar" aria-label="보기 설정">
