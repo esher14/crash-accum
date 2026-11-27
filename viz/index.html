@@ -215,7 +215,7 @@ td.ref, th.ref { color: var(--muted); }
   const $ = (id) => document.getElementById(id);
   const RATIOS = Array.from({ length: 11 }, (_, i) => `${10 - i}:${i}`); // 10:0 ~ 0:10
   const NS = ['20', '40'];
-  const S = { n: '20', ratio: '7:3', metric: 'profit', ep: null, budget: 50, principal: null };
+  const S = { n: '40', ratio: '5:5', metric: 'profit', ep: null, budget: 100, principal: null }; // 대표 기준: 40분할 · 5:5 · 하루 $100
   try { const s = JSON.parse(localStorage.getItem('crash-accum-view') || '{}'); Object.assign(S, s); } catch (e) {}
   let D = null;
 
@@ -533,8 +533,8 @@ td.ref, th.ref { color: var(--muted); }
     BARS = { TQQQ: MubaeEngine.parseCSV(tq).filter((b) => b.date <= D.last_dates.TQQQ), SOXL: MubaeEngine.parseCSV(sx).filter((b) => b.date <= D.last_dates.SOXL) };
     useBudget(cleanBudget(S.budget));
     initBudget();
-    if (!NS.includes(S.n)) S.n = '20';
-    if (!RATIOS.includes(S.ratio)) S.ratio = '7:3';
+    if (!NS.includes(S.n)) S.n = '40';
+    if (!RATIOS.includes(S.ratio)) S.ratio = '5:5';
     if (!['profit', 'ret'].includes(S.metric)) S.metric = 'profit';
     if (!S.ep || !D.episodes.some((e) => e.start === S.ep)) S.ep = (D.episodes.find((e) => e.start === '2022-05-09') || D.episodes[0]).start;
     $('lim').innerHTML = [
