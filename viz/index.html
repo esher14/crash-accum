@@ -173,9 +173,9 @@ td.ref, th.ref { color: var(--muted); }
       <h2 id="h-cmp">에피소드별 결과</h2>
       <div class="ctl"><div class="seg" id="c-metric"></div></div>
     </div>
-    <div class="legend"><span><i class="sw box" style="background:var(--s-strat)"></i>무매 사이클 종료 시 매도</span><span><i class="sw box" style="background:var(--s-ref)"></i><span id="lg-ref">504거래일 보유(비교)</span></span><span id="lg-over"></span></div>
+    <div class="legend"><span><i class="sw box" style="background:var(--s-strat)"></i>무매 사이클 종료 시 매도</span><span id="lg-over"></span></div>
     <div class="chart" id="ch-cmp"></div>
-    <p class="note">막대를 누르면 아래에 그 에피소드를 엽니다. 연한 글자에 점선 막대는 경계 에피소드로, 요약 통계에서 뺐습니다. 504거래일 막대가 없는 곳은 아직 504거래일이 지나지 않은 에피소드입니다.</p>
+    <p class="note">막대를 누르면 아래에 그 에피소드를 엽니다. 연한 글자에 점선 막대는 경계 에피소드로, 요약 통계에서 뺐습니다. 504거래일 보유 비교는 에피소드 상세에서 볼 수 있습니다.</p>
   </section>
 
   <section class="card" aria-labelledby="h-ep" id="ep-card">
@@ -329,11 +329,11 @@ td.ref, th.ref { color: var(--muted); }
     const W = Math.max(280, host.clientWidth);
     const narrow = W < 520;
     const lab = narrow ? 64 : 150, valW = narrow ? 64 : 78;
-    const rowH = 30, gap = 2, bh = 10, top = 6;
+    const rowH = 26, bh = 12, top = 6;
     const H = top + rows.length * rowH + 4;
     const get = (r, k) => S.metric === 'profit' ? r[k + 'profit'] : r[k + 'ret'];
     let lo = 0, hi = 0;
-    for (const r of rows) for (const k of ['', 'fixed504_']) { const v = get(r, k); if (v != null && isFinite(v) && (k === '' || r.fixed504_full)) { lo = Math.min(lo, v); hi = Math.max(hi, v); } }
+    for (const r of rows) { const v = get(r, ''); if (v != null && isFinite(v)) { lo = Math.min(lo, v); hi = Math.max(hi, v); } }
     if (hi === lo) hi = lo + 1;
     const x0 = lab, x1 = W - valW;
     const x = (v) => x0 + ((v - lo) / (hi - lo)) * (x1 - x0);
@@ -353,23 +353,18 @@ td.ref, th.ref { color: var(--muted); }
       t.setAttribute('fill', over ? css('--s-over') : r.kind === '경계' ? css('--faint') : css('--ink'));
       if (over) t.setAttribute('font-weight', 600);
       g.append(t);
-      const bars = [['', css(over ? '--s-over' : '--s-strat'), yy], ['fixed504_', css('--s-ref'), yy + bh + gap]];
-      for (const [k, color, by] of bars) {
-        const v = get(r, k);
-        if (k && !r.fixed504_full) { const tt = svgEl('text', { x: x(0) + 4, y: by + bh - 1, 'font-size': 10.5 }); tt.textContent = '504거래일 미도래'; g.append(tt); continue; }
-        if (v == null || !isFinite(v)) continue;
+      const v = get(r, ''), by = yy + 2;
+      if (v != null && isFinite(v)) {
         const a = x(Math.min(0, v)), b = x(Math.max(0, v)), w = Math.max(1.5, b - a);
-        g.append(svgEl('rect', { x: a, y: by, width: w, height: bh, rx: 2, fill: color, stroke: r.kind === '경계' ? css('--faint') : 'none', 'stroke-dasharray': r.kind === '경계' ? '2 2' : '' }));
-        const tv = svgEl('text', { x: v >= 0 ? b + 4 : a - 4, y: by + bh - 1, 'text-anchor': v >= 0 ? 'start' : 'end', 'font-size': 10.5 });
+        g.append(svgEl('rect', { x: a, y: by, width: w, height: bh, rx: 2, fill: css(over ? '--s-over' : '--s-strat'), stroke: r.kind === '경계' ? css('--faint') : 'none', 'stroke-dasharray': r.kind === '경계' ? '2 2' : '' }));
+        const tv = svgEl('text', { x: v >= 0 ? b + 4 : a - 4, y: by + bh - 1.5, 'text-anchor': v >= 0 ? 'start' : 'end', 'font-size': 10.5 });
         tv.textContent = S.metric === 'profit' ? smoney(v) : pct(v, 0);
         g.append(tv);
       }
       const show = (ev) => {
         tip.innerHTML = `<div class="d">${esc(r.episode)} ${esc(r.name || '')} · ${esc(r.kind)}</div>
           <div class="r"><span><i style="background:${css('--s-strat')}"></i>무매 매도</span><b>${smoney(r.profit)} (${pct(r.ret)})</b></div>
-          <div class="r"><span></span><b class="${isOver(r) ? 'over-t' : 'muted'}">투입 ${money(r.deposited)}${isOver(r) ? ' ▲ 원금 초과' : ''}</b></div>
-          <div class="r"><span><i style="background:${css('--s-ref')}"></i>504거래일 보유</span><b>${r.fixed504_full ? `${smoney(r.fixed504_profit)} (${pct(r.fixed504_ret)})` : '미도래'}</b></div>${r.fixed504_full ? `
-          <div class="r"><span></span><b class="muted">투입 ${money(r.fixed504_deposited)}${capOn() ? ' (원금까지)' : ''}</b></div>` : ''}`;
+          <div class="r"><span></span><b class="${isOver(r) ? 'over-t' : 'muted'}">투입 ${money(r.deposited)}${isOver(r) ? ' ▲ 원금 초과' : ''}</b></div>`;
         tip.hidden = false;
         const hr = host.getBoundingClientRect();
         const px = ev.clientX ? ev.clientX - hr.left : W / 2;
@@ -423,7 +418,6 @@ td.ref, th.ref { color: var(--muted); }
 
   const rowsFor = () => D.rows.filter((r) => String(r.n) === S.n && r.ratio === S.ratio);
   function renderCmp() {
-    $('lg-ref').textContent = capOn() ? `504거래일 보유(비교, 원금 ${money(S.principal)}까지 매수)` : '504거래일 보유(비교)';
     $('lg-over').innerHTML = S.principal > 0 ? `<i class="sw box" style="background:var(--s-over)"></i>▲ 투입금이 원금 ${money(S.principal)} 초과` : '<span class="muted">위에 원금을 넣으면 투입금이 원금을 넘는 에피소드를 ▲로 표시합니다</span>';
     cmpChart($('ch-cmp'), rowsFor());
   }
