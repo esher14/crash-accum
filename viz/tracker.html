@@ -149,8 +149,8 @@ footer { font-size: 12px; color: var(--faint); }
           <div class="fld"><label for="c-ratio">TQQQ:SOXL</label><select id="c-ratio"><option>10:0</option><option>7:3</option><option>6:4</option><option>5:5</option><option>0:10</option></select></div>
           <div class="fld"><label for="c-n">무매 분할</label><select id="c-n"><option value="20">20분할</option><option value="40">40분할</option></select></div>
           <div class="fld"><label for="c-prin">원금 ($)</label><input id="c-prin" type="number" min="0" step="1" inputmode="numeric" required></div>
-          <div class="fld"><label for="c-loan">대출금 ($)</label><input id="c-loan" type="number" min="0" step="1" inputmode="numeric" required></div>
         </div>
+        <p class="muted small" style="margin:0">원금은 이 적립에 쓸 돈입니다. 투입금이 원금을 넘으면 ▲로 표시할 때만 씁니다. 매도 신호를 계산하는 무매 시뮬레이션의 원금($20,000 고정)과는 관계없습니다.</p>
         <div class="row"><button class="btn" type="submit">설정 저장</button><span class="msg" id="c-msg" role="status"></span></div>
       </form>
     </section>
@@ -236,7 +236,7 @@ footer { font-size: 12px; color: var(--faint); }
   const TK = ['TQQQ', 'SOXL'];
   const BUY_DAYS = 252;
   const KEY = 'crash-accum-tracker-v1';
-  const DEF = { start: '2026-11-20', daily: 55, ratio: '7:3', n: 20, principal: 13860, loan: 8942 };
+  const DEF = { start: '2026-11-20', daily: 55, ratio: '7:3', n: 20, principal: 13860 };
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const fin = (x) => typeof x === 'number' && isFinite(x);
   const money = (x, d = 0) => !fin(x) ? '—' : (x < 0 ? '-$' : '$') + Math.abs(x).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -340,13 +340,13 @@ footer { font-size: 12px; color: var(--faint); }
   }
 
   function renderSummary(st) {
-    const prin = Number(S().principal) || 0, loan = Number(S().loan) || 0;
-    const over = prin > 0 && st.dep > prin, lret = loan ? st.profit / loan : null;
+    const prin = Number(S().principal) || 0;
+    const over = prin > 0 && st.dep > prin;
     const tiles = [
       ['투입금' + (over ? ' ▲' : ''), money(st.dep), (over ? `원금 ${money(prin)}보다 ${money(st.dep - prin)} 초과 · ` : '') + `원금 대비 ${prin ? (st.dep / prin * 100).toFixed(0) : '—'}%`, over ? 'over-t' : ''],
       ['평가금', money(st.value, 2), `미사용 현금 ${money(TK.reduce((s, t) => s + st.per[t].cash, 0), 2)}`, ''],
       ['수익금', `<span class="${cls(st.profit)}">${smoney(Math.round(st.profit * 100) / 100, 2)}</span>`, '', ''],
-      ['수익률 (투입금 대비)', `<span class="${cls(st.ret)}">${pct(st.ret)}</span><span class="sub">대출比 ${pct(lret)}</span>`, `대출금 ${money(loan)} 기준`, ''],
+      ['수익률 (투입금 대비)', `<span class="${cls(st.ret)}">${pct(st.ret)}</span>`, '', ''],
       ...TK.filter((t) => st.per[t].wt > 0).map((t) => { const p = st.per[t];
         return [`${t} 보유`, `${p.left.toLocaleString('en-US')}주`, `평단 ${money(p.avg, 2)} · 종가 ${p.lb ? money(p.lb.close, 2) : '—'}${p.sold ? ' · 매도함' : ''}`, '']; }),
     ];
@@ -588,7 +588,7 @@ footer { font-size: 12px; color: var(--faint); }
 
   function renderSettings() {
     $('c-start').value = S().start; $('c-daily').value = S().daily; $('c-ratio').value = S().ratio;
-    $('c-n').value = String(S().n); $('c-prin').value = S().principal; $('c-loan').value = S().loan;
+    $('c-n').value = String(S().n); $('c-prin').value = S().principal;
   }
 
   function prefillSell(st) {
@@ -651,7 +651,7 @@ footer { font-size: 12px; color: var(--faint); }
   $('f-set').addEventListener('submit', (ev) => {
     ev.preventDefault();
     const body = { start: $('c-start').value, daily: Number($('c-daily').value), ratio: $('c-ratio').value, n: Number($('c-n').value),
-      principal: Number($('c-prin').value), loan: Number($('c-loan').value) };
+      principal: Number($('c-prin').value) };
     const msg = $('c-msg');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(body.start) || !(body.daily > 0)) { msg.className = 'msg err'; msg.textContent = '시작일과 하루 예산을 확인하세요.'; return; }
     DB.settings = body; save(); formDirty = false;

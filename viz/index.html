@@ -48,6 +48,8 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 .ctl { display: flex; align-items: center; gap: 8px; }
 .pick { font: inherit; font-size: 13px; color: var(--ink); background: var(--chip); border: 0; border-radius: 8px; padding: 5px 8px; font-variant-numeric: tabular-nums; cursor: pointer; }
 .pick:disabled { opacity: .6; cursor: progress; }
+.pick.budget { width: 7ch; text-align: center; background: var(--panel); padding: 4px 6px; cursor: text; -moz-appearance: textfield; }
+.pick.budget::-webkit-inner-spin-button, .pick.budget::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 .ctl > label, .ctl > span { font-size: 12px; color: var(--muted); font-weight: 600; letter-spacing: .02em; }
 .seg { display: inline-flex; background: var(--chip); border-radius: 8px; padding: 2px; gap: 2px; }
 .seg button { font: inherit; font-size: 13px; border: 0; background: transparent; color: var(--muted); padding: 4px 10px; border-radius: 6px; cursor: pointer; font-variant-numeric: tabular-nums; }
@@ -128,6 +130,7 @@ td.ref, th.ref { color: var(--muted); }
     <ul class="rules">
       <li>CNN 공포탐욕지수가 10 미만으로 떨어진 첫날부터 하루 <b id="r-daily">$55</b>씩 252거래일 동안 종가로 정수 주를 삽니다. 직전 10 미만 날에서 45일(달력)이 지나 다시 10 미만이면 새 에피소드입니다.</li>
       <li>폭락 전 전고점(직전 252거래일 최고 종가일) 이전 500거래일 안의 여러 날(2거래일 간격, 약 250개)에 같은 종목 무매를 시작한 사람들을 모두 시뮬레이션합니다. 에피소드 시작 뒤 그중 <b>절반 넘게 사이클이 끝난 첫날</b> 종가에 적립분을 전량 매도하고, 그 종목 적립을 멈춥니다.</li>
+      <li>매도일 판정용 무매 시뮬레이션의 원금은 <b>$20,000 고정</b>입니다. 하루 예산이나 적립 원금과는 관계없고, 사이클이 언제 끝나는지 보는 데만 씁니다.</li>
       <li>비교용 <b>504일 보유</b>는 이전 방식(매도 없이 252일 적립, 504거래일째 평가)입니다. 수수료·세금·배당·환율 제외, 금액은 USD.</li>
     </ul>
   </header>
@@ -135,7 +138,9 @@ td.ref, th.ref { color: var(--muted); }
   <div class="bar" role="toolbar" aria-label="보기 설정">
     <div class="ctl"><span>무매 분할</span><div class="seg" id="c-n"></div></div>
     <div class="ctl"><span>TQQQ:SOXL</span><div class="seg" id="c-ratio"></div></div>
-    <div class="ctl"><label for="c-budget">하루 예산</label><select id="c-budget" class="pick"></select></div>
+    <div class="ctl"><label for="c-budget">하루 예산 $</label>
+      <div class="seg"><button type="button" id="b-dn" aria-label="하루 예산 10달러 줄이기">−</button><input id="c-budget" class="pick budget" type="number" min="10" step="10" inputmode="numeric"><button type="button" id="b-up" aria-label="하루 예산 10달러 늘리기">+</button></div>
+    </div>
   </div>
 
   <section class="card" aria-labelledby="h-sum">
@@ -181,14 +186,15 @@ td.ref, th.ref { color: var(--muted); }
   <p class="muted" style="font-size:12px">가격: Yahoo Finance 일봉 · 공포탐욕지수: CNN(whit3rabbit/fear-greed-data 수집본). 무한매수법 규칙은 라오어 님 원문(<a href="https://cafe.naver.com/infinitebuying/79263" target="_blank" rel="noopener" style="color:var(--accent)">일반모드</a>, <a href="https://cafe.naver.com/infinitebuying/79264" target="_blank" rel="noopener" style="color:var(--accent)">소진후 리버스모드</a>)을 참고하세요. 백테스트 결과는 참고용입니다.</p>
 </div>
 
+<script src="engine.js"></script>
+<script src="accum.js"></script>
 <script>
 (() => {
   'use strict';
   const $ = (id) => document.getElementById(id);
   const RATIOS = ['10:0', '7:3', '6:4', '5:5', '0:10'];
   const NS = ['20', '40'];
-  const BUDGETS = [55, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150]; // build_budgets.py와 같게
-  const S = { n: '20', ratio: '7:3', metric: 'profit', ep: null, budget: 55 };
+  const S = { n: '20', ratio: '7:3', metric: 'profit', ep: null, budget: 50 };
   try { const s = JSON.parse(localStorage.getItem('crash-accum-view') || '{}'); Object.assign(S, s); } catch (e) {}
   let D = null;
 
@@ -197,12 +203,8 @@ td.ref, th.ref { color: var(--muted); }
   const money = (x) => x == null || isNaN(x) ? '—' : (x < 0 ? '-$' : '$') + Math.abs(Math.round(x)).toLocaleString('en-US');
   const smoney = (x) => x == null || isNaN(x) ? '—' : (x >= 0 ? '+' : '') + money(x);
   const cls = (x) => x == null ? '' : x > 0 ? 'pos' : x < 0 ? 'neg' : '';
-  const LOAN = 8942; // 대출금(USD): 수익금 / 대출금을 옆에 작게 표시
   const PRINCIPAL = 13860; // 원금(USD) = 하루 $55 × 252일
   const isOver = (r) => r && r.deposited > PRINCIPAL; // 매도까지 투입금이 원금을 넘은 에피소드
-  const lr = (profit) => profit == null || isNaN(profit) ? null : profit / LOAN;
-  // 투입금 대비 수익률(크게) + 대출금 대비 수익률(옆에 작게)
-  const dual = (main, loan, d = 1) => `${pct(main, d)}<span class="sub">대출比 ${pct(loan, d)}</span>`;
   const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
   const save = () => { try { localStorage.setItem('crash-accum-view', JSON.stringify({ n: S.n, ratio: S.ratio, metric: S.metric, ep: S.ep, budget: S.budget })); } catch (e) {} };
 
@@ -343,10 +345,8 @@ td.ref, th.ref { color: var(--muted); }
       const show = (ev) => {
         tip.innerHTML = `<div class="d">${esc(r.episode)} ${esc(r.name || '')} · ${esc(r.kind)}</div>
           <div class="r"><span><i style="background:${css('--s-strat')}"></i>무매 매도</span><b>${smoney(r.profit)} (${pct(r.ret)})</b></div>
-          <div class="r"><span></span><b class="muted">대출比 ${pct(lr(r.profit))}</b></div>
           <div class="r"><span></span><b class="${isOver(r) ? 'over-t' : 'muted'}">투입 ${money(r.deposited)}${isOver(r) ? ' ▲ 원금 초과' : ''}</b></div>
-          <div class="r"><span><i style="background:${css('--s-ref')}"></i>504일 보유</span><b>${r.fixed504_full ? `${smoney(r.fixed504_profit)} (${pct(r.fixed504_ret)})` : '미도래'}</b></div>${r.fixed504_full ? `
-          <div class="r"><span></span><b class="muted">대출比 ${pct(lr(r.fixed504_profit))}</b></div>` : ''}`;
+          <div class="r"><span><i style="background:${css('--s-ref')}"></i>504일 보유</span><b>${r.fixed504_full ? `${smoney(r.fixed504_profit)} (${pct(r.fixed504_ret)})` : '미도래'}</b></div>`;
         tip.hidden = false;
         const hr = host.getBoundingClientRect();
         const px = ev.clientX ? ev.clientX - hr.left : W / 2;
@@ -370,41 +370,23 @@ td.ref, th.ref { color: var(--muted); }
     seg($('c-metric'), ['profit', 'ret'], 'metric', (v) => v === 'profit' ? '수익금' : '수익률');
   }
 
-  // 대출금 대비 값을 요약 행에 붙인다. 최저·최고는 투입금 대비로 최저·최고였던 그 에피소드의 값.
-  function addLoan(s) {
-    if (s._l) return s;
-    const m = D.rows.filter((r) => String(r.n) === String(s.n) && r.ratio === s.ratio && r.kind === '주요'); // '주요'
-    const done = m.filter((r) => r.all_sold);
-    const at = (v) => { const r = done.find((x) => x.ret === v); return r ? lr(r.profit) : null; };
-    s.median_lret = lr(s.median_profit); s.min_lret = at(s.min_ret); s.max_lret = at(s.max_ret);
-    s.f_median_lret = lr(s.fixed504_median_profit);
-    // 적립 중 최저 평가손익(두 종목 합산) / 대출금
-    let lo = 0;
-    for (const r of m) {
-      const ep = D.episodes.find((e) => e.start === r.episode);
-      for (const q of ep.paths[String(s.n)][s.ratio]) lo = Math.min(lo, (q[1] - q[2]) / LOAN);
-    }
-    s.low_lret = lo; s._l = true;
-    return s;
-  }
-
   function renderSummary() {
-    const rows = D.summary.filter((s) => String(s.n) === S.n).map(addLoan);
+    const rows = D.summary.filter((s) => String(s.n) === S.n);
     const s = rows.find((r) => r.ratio === S.ratio);
-    $('sum-note').textContent = `주요 에피소드 ${s.episodes}개 중 매도까지 끝난 ${s.completed}개 기준 중앙값 · 하루 $${S.budget} · 대출比 = 대출금 $8,942 대비 수익률`;
+    $('sum-note').textContent = `주요 에피소드 ${s.episodes}개 중 매도까지 끝난 ${s.completed}개 기준 중앙값 · 하루 $${S.budget.toLocaleString('en-US')}`;
     $('headline').innerHTML = [
-      ['수익률 중앙값', dual(s.median_ret, s.median_lret), `최저 ${pct(s.min_ret)} · 최고 ${pct(s.max_ret)}`, cls(s.median_ret)],
+      ['수익률 중앙값', pct(s.median_ret),`최저 ${pct(s.min_ret)} · 최고 ${pct(s.max_ret)}`, cls(s.median_ret)],
       ['투입금 중앙값', money(s.median_deposited), `예산 ${money(S.budget * 252)} 중 ${(s.median_deposited / (S.budget * 252) * 100).toFixed(0)}%`, ''],
       ['수익금 중앙값', smoney(s.median_profit), `수익 ${s.profit} / ${s.completed}회`, cls(s.median_profit)],
       ['보유 거래일 중앙값', `${Math.round(s.median_days)}일`, `최장 ${s.max_days}일`, ''],
-      ['비교: 504일 보유 수익금', smoney(s.fixed504_median_profit), `수익률 ${pct(s.fixed504_median_ret)} · 대출比 ${pct(s.f_median_lret)} · 표본 ${s.fixed504_n}개`, cls(s.fixed504_median_profit)],
+      ['비교: 504일 보유 수익금', smoney(s.fixed504_median_profit), `수익률 ${pct(s.fixed504_median_ret)} · 표본 ${s.fixed504_n}개`, cls(s.fixed504_median_profit)],
     ].map(([k, v, sub, c]) => `<div class="stat"><span class="k">${k}</span><span class="v num ${c}">${v}</span><span class="s">${sub}</span></div>`).join('');
     const head = '<thead><tr><th class="l">비율</th><th>수익률 중앙값</th><th>최저</th><th>최고</th><th>수익 / 완료</th><th>투입금 중앙값</th><th>수익금 중앙값</th><th>보유일 중앙값</th><th>적립 중 최저</th><th class="ref">504일 수익률</th><th class="ref">504일 수익금</th></tr></thead>';
     $('sum-table').innerHTML = head + '<tbody>' + rows.map((r) => `<tr class="${r.ratio === S.ratio ? 'sel' : ''}">
-      <td class="l">${r.ratio}</td><td class="${cls(r.median_ret)}">${dual(r.median_ret, r.median_lret)}</td><td>${dual(r.min_ret, r.min_lret)}</td><td>${dual(r.max_ret, r.max_lret)}</td>
+      <td class="l">${r.ratio}</td><td class="${cls(r.median_ret)}">${pct(r.median_ret)}</td><td>${pct(r.min_ret)}</td><td>${pct(r.max_ret)}</td>
       <td>${r.profit} / ${r.completed}</td><td>${money(r.median_deposited)}</td><td class="${cls(r.median_profit)}">${smoney(r.median_profit)}</td>
-      <td>${Math.round(r.median_days)}일</td><td class="neg">${dual(r.worst_low, r.low_lret)}</td>
-      <td class="ref">${dual(r.fixed504_median_ret, r.f_median_lret)}</td><td class="ref">${smoney(r.fixed504_median_profit)}</td></tr>`).join('') + '</tbody>';
+      <td>${Math.round(r.median_days)}일</td><td class="neg">${pct(r.worst_low)}</td>
+      <td class="ref">${pct(r.fixed504_median_ret)}</td><td class="ref">${smoney(r.fixed504_median_profit)}</td></tr>`).join('') + '</tbody>';
   }
 
   const rowsFor = () => D.rows.filter((r) => String(r.n) === S.n && r.ratio === S.ratio);
@@ -430,8 +412,8 @@ td.ref, th.ref { color: var(--muted); }
     $('ep-stats').innerHTML = [
       ['투입금', money(row.deposited) + (isOver(row) ? ' ▲' : ''), (isOver(row) ? `원금 $13,860보다 ${money(row.deposited - PRINCIPAL)} 초과 · ` : '') + `TQQQ ${row.TQQQ_buy_days || 0}일 · SOXL ${row.SOXL_buy_days || 0}일 적립`, isOver(row) ? 'over-t' : ''],
       ['최종 금액', money(row.final), row.all_sold ? '전량 매도 완료' : '아직 보유 중(마지막 종가 평가)', ''],
-      ['수익률 · 수익금', dual(row.ret, lr(row.profit)), smoney(row.profit), cls(row.ret)],
-      ['비교: 504일 보유', row.fixed504_full ? dual(row.fixed504_ret, lr(row.fixed504_profit)) : '미도래', row.fixed504_full ? smoney(row.fixed504_profit) : '504거래일이 아직 안 지남', cls(row.fixed504_full ? row.fixed504_ret : null)],
+      ['수익률 · 수익금', pct(row.ret), smoney(row.profit), cls(row.ret)],
+      ['비교: 504일 보유', row.fixed504_full ? pct(row.fixed504_ret) : '미도래', row.fixed504_full ? smoney(row.fixed504_profit) : '504거래일이 아직 안 지남', cls(row.fixed504_full ? row.fixed504_ret : null)],
     ].map(([k, v, sub, c]) => `<div class="stat"><span class="k">${k}</span><span class="v num ${c}">${v}</span><span class="s">${esc(sub)}</span></div>`).join('');
 
     const idx = (d) => ep.dates.indexOf(d);
@@ -477,48 +459,37 @@ td.ref, th.ref { color: var(--muted); }
     const er = D.rows.filter((r) => r.episode === ep.start && String(r.n) === S.n);
     $('ep-table').innerHTML = '<thead><tr><th class="l">비율</th><th>투입금</th><th>최종 금액</th><th>수익률</th><th>수익금</th><th>TQQQ 매도</th><th>SOXL 매도</th><th class="ref">504일 수익률</th><th class="ref">504일 수익금</th></tr></thead><tbody>' +
       er.map((r) => `<tr class="${r.ratio === S.ratio ? 'sel' : ''}"><td class="l">${r.ratio}</td><td class="${isOver(r) ? 'over-t' : ''}">${money(r.deposited)}${isOver(r) ? ' ▲' : ''}</td><td>${money(r.final)}</td>
-        <td class="${cls(r.ret)}">${dual(r.ret, lr(r.profit))}</td><td class="${cls(r.profit)}">${smoney(r.profit)}</td>
+        <td class="${cls(r.ret)}">${pct(r.ret)}</td><td class="${cls(r.profit)}">${smoney(r.profit)}</td>
         <td>${r.TQQQ_sell_date || '—'}</td><td>${r.SOXL_sell_date || '—'}</td>
-        <td class="ref">${r.fixed504_full ? dual(r.fixed504_ret, lr(r.fixed504_profit)) : '미도래'}</td><td class="ref">${r.fixed504_full ? smoney(r.fixed504_profit) : '—'}</td></tr>`).join('') + '</tbody>';
+        <td class="ref">${r.fixed504_full ? pct(r.fixed504_ret) : '미도래'}</td><td class="ref">${r.fixed504_full ? smoney(r.fixed504_profit) : '—'}</td></tr>`).join('') + '</tbody>';
   }
 
   function renderAll() { renderControls(); renderSummary(); renderCmp(); renderEp(); }
 
-  // 하루 예산별 결과: viz.json은 $55 기준, 다른 예산은 data/b<예산>.json에서 rows·summary·적립 경로만 바꿔 끼운다
-  const cache = {};
-  const fixRows = (rows) => { for (const r of rows) for (const k of ['TQQQ_sell_date', 'SOXL_sell_date']) if (r[k] === '(보유 중)') r[k] = '보유 중'; return rows; };
+  // 하루 예산별 결과: 매도일(viz.json, 예산과 무관)과 가격으로 브라우저에서 바로 계산한다(accum.js)
+  let BARS = null;
+  const cleanBudget = (v) => Math.max(10, Math.round((Number(v) || 0) / 10) * 10);
   function useBudget(b) {
-    const j = cache[b];
+    const j = CrashAccum.compute(D, BARS, b);
     D.rows = j.rows; D.summary = j.summary;
     for (const e of D.episodes) e.paths = j.paths[e.start];
-    S.budget = b; $('r-daily').textContent = '$' + b;
-  }
-  async function loadBudget(b) {
-    if (!cache[b]) {
-      const r = await fetch(`data/b${b}.json`); if (!r.ok) throw new Error(r.status);
-      const j = await r.json(); fixRows(j.rows); cache[b] = j;
-    }
-    useBudget(b);
+    S.budget = b; $('r-daily').textContent = '$' + b.toLocaleString('en-US'); $('c-budget').value = String(b);
   }
   function initBudget() {
-    const sel = $('c-budget');
-    sel.innerHTML = BUDGETS.map((b) => `<option value="${b}">$${b}${b === 55 ? ' (기본)' : ''}</option>`).join('');
-    sel.value = String(S.budget);
-    sel.addEventListener('change', async () => {
-      const b = +sel.value; sel.disabled = true;
-      try { await loadBudget(b); save(); renderAll(); }
-      catch (e) { sel.value = String(S.budget); $('sum-note').textContent = `예산 $${b} 결과를 불러오지 못했습니다: ${e.message}`; }
-      finally { sel.disabled = false; }
-    });
+    const inp = $('c-budget');
+    const apply = (v) => { const b = cleanBudget(v); if (b !== S.budget) { useBudget(b); save(); renderAll(); } else inp.value = String(b); };
+    inp.addEventListener('change', () => apply(inp.value));
+    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') apply(inp.value); });
+    $('b-dn').addEventListener('click', () => apply(S.budget - 10));
+    $('b-up').addEventListener('click', () => apply(S.budget + 10));
   }
 
-  fetch('viz.json').then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(async (d) => {
+  const getText = (u) => fetch(u).then((r) => { if (!r.ok) throw new Error(`${u} ${r.status}`); return r.text(); });
+  Promise.all([getText('viz.json').then(JSON.parse), getText('prices/TQQQ.csv'), getText('prices/SOXL.csv')]).then(([d, tq, sx]) => {
     D = d;
-    fixRows(D.rows);
-    cache[55] = { rows: D.rows, summary: D.summary, paths: Object.fromEntries(D.episodes.map((e) => [e.start, e.paths])) };
-    S.budget = +S.budget;
-    if (!BUDGETS.includes(S.budget)) S.budget = 55;
-    try { await loadBudget(S.budget); } catch (e) { useBudget(55); }
+    // 매도일을 정한 시점의 가격까지만 쓴다(그 뒤 가격은 아직 매도 판정이 반영되지 않음)
+    BARS = { TQQQ: MubaeEngine.parseCSV(tq).filter((b) => b.date <= D.last_dates.TQQQ), SOXL: MubaeEngine.parseCSV(sx).filter((b) => b.date <= D.last_dates.SOXL) };
+    useBudget(cleanBudget(S.budget));
     initBudget();
     if (!NS.includes(S.n)) S.n = '20';
     if (!RATIOS.includes(S.ratio)) S.ratio = '7:3';
@@ -527,7 +498,7 @@ td.ref, th.ref { color: var(--muted); }
     $('lim').innerHTML = [
       '매도일은 한 사람의 무매가 아니라 출발점 약 250개의 다수결입니다. 실제 내 무매 사이클은 시작 시점에 따라 이보다 이르거나 늦게 끝날 수 있습니다. 상세의 "그날까지 사이클 끝난 출발점"이 낮을수록(50%대) 출발점마다 엇갈린 에피소드입니다.',
       '대표 사이클은 매도일에 사이클이 끝난 출발점 중 전고점에 가장 가까운 것입니다. 매도가는 출발점마다 체결 방식이 달라 그날 종가로 통일했습니다.',
-      '2026-11-26 전까지는 "전고점일에 무매 시작" 규칙이었습니다. 두 규칙의 비교는 저장소의 compare_rules.py에 있습니다.',
+      '하루 예산이 작으면 종가로 1주를 살 만큼 현금이 모일 때까지 매수하지 못한 날이 생깁니다(남은 현금은 이월). 그래서 예산에 따라 수익률이 조금씩 달라집니다.',
       '504일 보유 비교는 504거래일이 다 찬 에피소드만 셉니다. 무매 매도 쪽과 표본 수가 다릅니다.',
       `공포탐욕지수는 ${D.fg_first}부터이며 초기 값은 사후 계산값일 수 있습니다. 에피소드끼리 기간이 겹쳐 독립 표본이 아닙니다.`,
       `가격 데이터 마지막 날: TQQQ ${D.last_dates.TQQQ}, SOXL ${D.last_dates.SOXL}. 과거 결과는 앞으로의 수익을 보장하지 않습니다.`,
@@ -535,7 +506,7 @@ td.ref, th.ref { color: var(--muted); }
     renderAll();
     let rt; new ResizeObserver(() => { clearTimeout(rt); rt = setTimeout(() => { renderCmp(); renderEp(); }, 120); }).observe($('ch-cmp'));
   }).catch((e) => {
-    $('headline').innerHTML = `<p class="loading">결과 데이터(viz.json)를 불러오지 못했습니다: ${esc(e.message)}</p>`;
+    $('headline').innerHTML = `<p class="loading">결과 데이터를 불러오지 못했습니다: ${esc(e.message)}</p>`;
   });
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => D && renderAll());
   new MutationObserver(() => D && renderAll()).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });

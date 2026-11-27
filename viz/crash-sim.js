@@ -1,4 +1,4 @@
-/* 폭락장 적립: 매도일 판정 (브라우저용). backtest.py 의 peak_before · mubae_exit · consensus_exit 를 그대로 옮긴 것.
+/* 폭락장 적립: 매도일 판정 (브라우저용). backtest.py 의 peak_before · consensus_exit 를 그대로 옮긴 것.
  * 무매 계산은 engine.js(무매 백테스터 엔진 사본)를 쓴다. 결과가 Python과 같은지 test_live_js.py 로 검증한다. */
 (function (root) {
   'use strict';
@@ -18,29 +18,6 @@
     let best = i0;
     if (i0 > lo) { best = lo; for (let i = lo + 1; i < i0; i++) if (adj[i] > adj[best]) best = i; }
     return { date: bars[best].date, close: bars[best].close, lookback: i0 - lo };
-  }
-
-  // 전고점일에 무매를 시작해 계속 돌렸을 때, start 이후(당일 포함) 처음 끝나는 사이클
-  function mubaeExit(bars, ticker, n, peakDate, start) {
-    const res = root.MubaeEngine.run({ ticker, n, principal: MUBAE_PRINCIPAL, start: peakDate }, bars);
-    const byDate = new Map(res.daily.map((d) => [d.date, d]));
-    const early = res.cycles.filter((c) => c.end < start).length;
-    for (const c of res.cycles) {
-      if (c.end >= start) {
-        const d = byDate.get(c.end);
-        const lim = d.fills.find((f) => f.side === 'sell' && f.type === '지정가');
-        const other = d.fills.some((f) => f.side === 'sell' && (f.type === 'MOC' || f.type === 'LOC'));
-        const price = lim && !other ? lim.price : d.close;
-        return { ended: true, exitDate: c.end, exitPrice: price, exitHow: price !== d.close ? '지정가' : '종가',
-          cycleStart: c.start, cycleRetPct: c.retPct, earlyCycles: early, res };
-      }
-    }
-    const last = res.daily[res.daily.length - 1];
-    return { ended: false, exitDate: null, exitPrice: null, exitHow: '', earlyCycles: early, res,
-      cycleStart: res.stats.openCycle ? res.stats.openCycle.start : null,
-      simDate: last ? last.date : null, mode: last ? last.mode : null, T: last ? last.T : null,
-      avg: last ? last.avg : null, close: last ? last.close : null, shares: last ? last.shares : null,
-      next: res.nextOrders };
   }
 
   // 다수 출발점 매도 판정 (backtest.py consensus_exit 와 같음)
@@ -90,13 +67,12 @@
       simDate: last ? last.date : null, close: last ? last.close : null });
   }
 
-  // 한 종목 상태: 고점과 매도 판정 (method 'consensus' 기본, 'peak' 는 이전 규칙)
-  function tickerState(bars, ticker, n, start, method) {
+  // 한 종목 상태: 고점과 매도 판정
+  function tickerState(bars, ticker, n, start) {
     const pk = peakBefore(bars, start);
     if (!pk) return null;
-    const r = method === 'peak' ? mubaeExit(bars, ticker, n, pk.date, start) : consensusExit(bars, ticker, n, pk.date, start);
-    return Object.assign({ peakDate: pk.date, peakClose: pk.close }, r);
+    return Object.assign({ peakDate: pk.date, peakClose: pk.close }, consensusExit(bars, ticker, n, pk.date, start));
   }
 
-  root.CrashSim = { peakBefore, mubaeExit, consensusExit, tickerState };
+  root.CrashSim = { peakBefore, consensusExit, tickerState };
 })(typeof window !== 'undefined' ? window : globalThis);

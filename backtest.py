@@ -3,11 +3,9 @@ TQQQ·SOXL 폭락장 적립 백테스트 (무매 사이클 종료 시 매도)
 
 시작: CNN 공포탐욕지수 10 미만 첫날. 직전 10 미만 날에서 45일(달력)을 넘겨 다시 10 미만이면 새 에피소드.
 매수: 하루 55달러 x 252거래일. 종목별 현금에 예산을 비율대로 더하고, 그날 종가로 정수 주를 산다(남은 현금 이월).
-매도(다수 출발점, 2026-11-26부터): 폭락 전 전고점(에피소드 시작일 직전 252거래일 최고 종가일) 이전 500거래일 안의
+매도(다수 출발점): 폭락 전 전고점(에피소드 시작일 직전 252거래일 최고 종가일) 이전 500거래일 안의
       여러 날(2거래일 간격, 약 250개)에 같은 종목 무매를 시작한 사람들을 모두 돌려,
       에피소드 시작일 이후 그중 절반 넘게 사이클이 끝난 첫날 종가에 그 종목 적립분을 전량 매도한다.
-      (--peak-exit: 이전 규칙. 전고점일에 무매를 시작했다고 보고 시작일 이후 처음 끝나는 사이클 종료일에 매도,
-       매도가는 그날 무매가 지정가로만 끝났으면 지정가, 아니면 종가.)
       매도 뒤에는 그 종목 적립을 멈추고 남은 예산은 쓰지 않는다(투입금에서 빠짐).
 무매: 저장소 엔진의 복사본(engine_copy/). 20분할·40분할, 목표수익률은 종목 기본값(TQQQ 15%, SOXL 20%).
 수수료·세금·배당·환율 제외. 모든 금액은 USD.
@@ -22,7 +20,6 @@ import html
 import io
 import json
 import math
-import re
 import statistics
 import sys
 import urllib.request
@@ -108,27 +105,7 @@ def peak_before(bars, start):
     return bars[best].date, i0 - lo
 
 
-def mubae_exit(bars, ticker, n, peak_date, ep_start):
-    """전고점일에 무매를 시작해 계속 돌렸을 때, ep_start 이후(당일 포함) 처음 끝나는 사이클의 종료일과 매도가."""
-    res = run(Config(ticker=ticker, n=n, principal=MUBAE_PRINCIPAL, start=peak_date), bars, keep_daily=True)
-    by_date = {d["date"]: d for d in res.daily}
-    first_start = res.cycles[0]["start"] if res.cycles else (res.daily[0]["date"] if res.daily else None)
-    early = [c for c in res.cycles if c["end"] < ep_start]
-    for c in res.cycles:
-        if c["end"] >= ep_start:
-            d = by_date[c["end"]]
-            ev = d["events"]
-            m = re.search(r"지정가매도 \d+@([\d.]+)", ev)
-            price = float(m.group(1)) if m and "MOC매도" not in ev and "LOC매도" not in ev else d["close"]
-            return {"exit_date": c["end"], "exit_price": price, "exit_how": "지정가" if price != d["close"] else "종가",
-                    "cycle_start": c["start"], "cycle_ret_pct": c["ret_pct"], "cycle_maxT": c["max_T"],
-                    "early_cycles": len(early), "mubae_first": first_start}
-    return {"exit_date": None, "exit_price": None, "exit_how": "", "cycle_start": res.cycles[-1]["end"] if res.cycles else first_start,
-            "cycle_ret_pct": None, "cycle_maxT": None, "early_cycles": len(early), "mubae_first": first_start}
-
-
 ORIGIN_LOOKBACK, ORIGIN_STEP = 500, 2   # 다수 출발점: 전고점 전 500거래일 안, 2거래일 간격(약 250개)
-EXIT_RULE = "consensus"                  # "consensus"(다수 출발점) 또는 "peak"(전고점일 시작, 이전 규칙)
 _CONSENSUS_CACHE = {}
 
 
@@ -174,15 +151,9 @@ def consensus_exit(bars, ticker, n, peak_date, ep_start):
     return out
 
 
-def sell_rule(bars, ticker, n, peak_date, ep_start):
-    if EXIT_RULE == "peak":
-        return mubae_exit(bars, ticker, n, peak_date, ep_start)
-    return consensus_exit(bars, ticker, n, peak_date, ep_start)
-
-
 # ----------------------------------------------------------------------------- 적립
 def run_accum(bars_by_t, start, w, exits):
-    """한 에피소드·한 비율. exits[t] = mubae_exit 결과."""
+    """한 에피소드·한 비율. exits[t] = consensus_exit 결과."""
     weight = {"TQQQ": w, "SOXL": 1.0 - w}
     out = {}
     for t in TICKERS:
@@ -291,10 +262,7 @@ def write_csv(path, rows):
 
 
 def main():
-    global EXIT_RULE
     refresh = "--refresh" in sys.argv
-    if "--peak-exit" in sys.argv:
-        EXIT_RULE = "peak"
     bars_by_t = {t: pdata.load(t, refresh=refresh) for t in TICKERS}
     for t, bs in bars_by_t.items():
         print(f"{t}: {bs[0].date} ~ {bs[-1].date} ({len(bs)}행)")
@@ -323,7 +291,7 @@ def main():
             exits = {}
             for t in TICKERS:
                 pk, look = peak_before(bars_by_t[t], e["start"])
-                ex = dict(sell_rule(bars_by_t[t], t, n, pk, e["start"]))
+                ex = dict(consensus_exit(bars_by_t[t], t, n, pk, e["start"]))
                 ex.update(peak_date=pk, lookback=look)
                 exits[t] = ex
                 exit_rows.append({"episode": e["start"], "n": n, "ticker": t, "peak_date": pk, "lookback_days": look,
@@ -407,6 +375,10 @@ def main():
     viz = {"generated": date.today().isoformat(), "last_dates": {t: bs[-1].date for t, bs in bars_by_t.items()},
            "fg_first": fg[0][0], "summary": sum_rows, "rows": ep_rows, "episodes": viz_eps}
     (OUT / "viz.json").write_text(json.dumps(viz, ensure_ascii=False, separators=(",", ":")).replace("NaN", "null"), encoding="utf-8")
+    # 사이트용: 에피소드 날짜·가격·매도일만. 하루 예산별 적립 결과는 사이트(viz/accum.js)가 가격으로 바로 계산한다.
+    site = {k: viz[k] for k in ("generated", "last_dates", "fg_first")}
+    site["episodes"] = [{k: v for k, v in e.items() if k != "paths"} for e in viz_eps]
+    (HERE / "viz" / "viz.json").write_text(json.dumps(site, ensure_ascii=False, separators=(",", ":")).replace("NaN", "null"), encoding="utf-8")
     build_report(eps, ep_rows, exit_rows, sum_rows, fg[0][0], {t: bs[-1].date for t, bs in bars_by_t.items()})
     print("저장:", OUT)
 
@@ -460,8 +432,8 @@ td:first-child{{text-align:left}} .note{{font-size:13.5px;color:var(--muted)}} l
 <ul class=note>
 <li>시작: CNN 공포탐욕지수 10 미만 첫날. 직전 10 미만 날에서 {EPISODE_GAP_DAYS}일(달력)을 넘겨 다시 10 미만이면 새 에피소드.</li>
 <li>매수: 하루 ${DAILY_USD:.0f} x {BUY_DAYS}거래일(최대 ${DAILY_USD*BUY_DAYS:,.0f}). 종목별 현금에 비율대로 더하고 종가로 정수 주 매수, 남은 현금 이월.</li>
-<li>매도: 에피소드 시작일 직전 {PEAK_LOOKBACK}거래일 중 종가가 가장 높던 날(전고점일)에 같은 종목 무매를 새로 시작했다고 보고,
-에피소드 시작일 이후 처음 끝나는 무매 사이클 종료일에 그 종목 적립분 전량 매도. 그날 무매가 지정가로만 끝났으면 같은 지정가, 아니면 종가로 판다.
+<li>매도: 에피소드 시작일 직전 {PEAK_LOOKBACK}거래일 중 종가가 가장 높던 날(전고점) 이전 {ORIGIN_LOOKBACK}거래일 안의 여러 날({ORIGIN_STEP}거래일 간격)에
+같은 종목 무매를 시작한 경우를 모두 돌려, 에피소드 시작일 이후 그중 절반 넘게 사이클이 끝난 첫날 종가에 그 종목 적립분 전량 매도.
 매도일에는 적립 매수를 하지 않고, 이후 그 종목 적립을 멈춘다. 남은 예산은 투입금에 넣지 않는다.</li>
 <li>수익률 = 최종 금액 / 실제 투입금 - 1. 아직 무매 사이클이 끝나지 않은 경우 마지막 종가로 평가하고 "(평가)"로 표시.</li>
 <li>무매: 20·40분할, 목표수익률 TQQQ 15%, SOXL 20%, 수수료 0. 수수료·세금·배당·이자·환율 제외.</li>
@@ -474,8 +446,7 @@ td:first-child{{text-align:left}} .note{{font-size:13.5px;color:var(--muted)}} l
 <h2>에피소드별 결과</h2>{ep_tbl}
 <h2>한계</h2>
 <ul class=note>
-<li>"전고점"은 직전 {PEAK_LOOKBACK}거래일 최고 종가일로 기계적으로 정했다. 실제로 무매를 시작했을 날과 다를 수 있고, 시작일이 하루만 달라도 사이클 종료일이 크게 바뀔 수 있다.</li>
-<li>전고점일에 시작한 무매가 폭락 전에 이미 사이클을 끝낸 경우("폭락 전 끝난 사이클"이 1 이상)는 이어서 돌린 다음 사이클을 기준으로 삼았다.</li>
+<li>매도일은 출발점 여러 개의 다수결이다. 실제 한 사람의 무매 사이클은 시작 시점에 따라 이보다 이르거나 늦게 끝날 수 있다.</li>
 <li>공포탐욕지수는 {fg_first}부터이며, 초기 값은 지수 공개 전 기간을 사후 계산한 값일 수 있다. 에피소드끼리 기간이 겹쳐 독립 표본이 아니다.</li>
 <li>가격 데이터 마지막 날: {", ".join(f"{t} {d}" for t, d in last_dates.items())}. 과거 결과는 앞으로의 수익을 보장하지 않는다.</li>
 </ul></body></html>"""
