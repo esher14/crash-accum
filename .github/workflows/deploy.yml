@@ -33,6 +33,17 @@ jobs:
         with:
           path: viz
 
+  # 무매 엔진 복사본이 원본과 같은지 확인. 배포와 따로 돌아서, 달라도 가격 배포는 막지 않고 실패 표시(알림)만 낸다.
+  engine-copy-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 무매 엔진 복사본 확인
+        run: python scripts/check_engine_copy.py
+
   deploy:
     needs: build
     runs-on: ubuntu-latest
