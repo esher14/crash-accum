@@ -29,7 +29,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from engine_copy import data as pdata  # noqa: E402
-from engine_copy.engine import Config, run  # noqa: E402
+from engine_copy.engine import run  # noqa: E402  (백테스트 반복, 규칙 밖)
+from engine_copy.rules import Config  # noqa: E402
 
 DAILY_USD = 55.0
 BUY_DAYS = 252
