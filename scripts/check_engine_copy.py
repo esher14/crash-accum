@@ -2,7 +2,8 @@
 
     python scripts/check_engine_copy.py
 
-이 저장소의 engine_copy/engine.py, engine_copy/data.py, viz/engine.js 는 무매 엔진을 손으로 복사한 것이다.
+이 저장소의 engine_copy/(rules.py·engine.py·data.py)와 viz/(rules.js·engine.js)는 무매 엔진을 손으로 복사한 것이다.
+계산 규칙은 rules.py/rules.js에만 있다(무매 저장소 RULES_SHA256 지문). engine 쪽은 백테스트 반복·표시 코드.
 원본이 바뀌었는데 복사를 잊으면 오류 없이 옛 규칙으로 계산하므로, 내용 지문(SHA-256)을 비교해 알린다.
 - 비교 대상은 깃허브에 push된 원본이다. 순서: 무매 push → 이 저장소 사본 복사·시험·push.
 - 줄바꿈(CRLF/LF) 차이는 무시한다(윈도 체크아웃 설정에 따라 달라지므로).
@@ -16,8 +17,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 RAW = "https://raw.githubusercontent.com/esher14/mumae-v4-backtester/main"
 PAIRS = {  # 이 저장소 사본 → 무매 저장소 원본
+    "engine_copy/rules.py": "mubae/rules.py",
     "engine_copy/engine.py": "mubae/engine.py",
     "engine_copy/data.py": "mubae/data.py",
+    "viz/rules.js": "app/rules.js",
     "viz/engine.js": "app/engine.js",
 }
 

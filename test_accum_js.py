@@ -81,7 +81,7 @@ def main():
     viz = json.loads((HERE / "viz" / "viz.json").read_text(encoding="utf-8"))
     bars = {t: [b for b in bt.pdata.load(t, refresh=False) if b.date <= viz["last_dates"][t]] for t in bt.TICKERS}
     csv = {t: (bt.pdata.DATA_DIR / f"{t}.csv").read_text(encoding="utf-8") for t in bt.TICKERS}
-    js_src = (HERE / "viz" / "engine.js").read_text(encoding="utf-8") + "\n" + (HERE / "viz" / "accum.js").read_text(encoding="utf-8")
+    js_src = (HERE / "viz" / "rules.js").read_text(encoding="utf-8") + "\n" + (HERE / "viz" / "engine.js").read_text(encoding="utf-8") + "\n" + (HERE / "viz" / "accum.js").read_text(encoding="utf-8")
     page = f"""<!doctype html><meta charset="utf-8"><pre id="out">pending</pre>
 <script>{js_src}</script>
 <script>

@@ -36,7 +36,7 @@ def main():
                    "cstart": ex["cycle_start"], "early": ex["early_cycles"], "agree": round(ex["agree"], 4)})
 
     csv = {t: (bt.pdata.DATA_DIR / f"{t}.csv").read_text(encoding="utf-8") for t in bt.TICKERS}
-    js_src = (HERE / "viz" / "engine.js").read_text(encoding="utf-8") + "\n" + (HERE / "viz" / "crash-sim.js").read_text(encoding="utf-8")
+    js_src = (HERE / "viz" / "rules.js").read_text(encoding="utf-8") + "\n" + (HERE / "viz" / "engine.js").read_text(encoding="utf-8") + "\n" + (HERE / "viz" / "crash-sim.js").read_text(encoding="utf-8")
     page = f"""<!doctype html><meta charset="utf-8"><pre id="out">pending</pre>
 <script>{js_src}</script>
 <script>
